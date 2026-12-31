@@ -4,9 +4,9 @@ Sign in as the owner. A new installation opens the **Projects** page automatical
 
 1. Choose a stable lowercase project ID and a display name. Select website, extension or event-only delivery. Enable linked web attempts only if the product supports them.
 2. Register exact browser origins, including the scheme and any non-default port. Use HTTPS for sites or HTTP on localhost for development. Do not include paths, wildcards or trailing slashes.
-3. Enter 2 to 16 ordered funnel events, one per line. Optionally add an error event, an early stop event and feature events. Each name must be unique. For a minimal funnel use `started` and `completed`.
+3. Enter 2 to 16 ordered funnel events, one per line. [Start with the user's action](product-analytics.md#when-an-attempt-starts) and finish with the confirmed outcome. Use separate events for intermediate milestones, errors, early stops and features. Each name must be unique.
 4. Save, expand **SDK configuration** and copy the JSON into the client project. For websites, pass the JSON and collector URL to [`createWebAnalytics`](../sdk/README.md#websites). Refresh the configuration when origins, retention or event rules change. Install the [tagged SDK](https://github.com/tonic20/extworks-analytics-sdk) and bundle it with the client. Commit the npm lockfile.
-5. Send an attempt in staging and check the event receipt. Select **Today** in the dashboard to see new attempts as they arrive. Use separate projects for production and test traffic.
+5. In staging, test a success, an early cancellation and a failure before the first response. Check the receipts and select **Today** in the dashboard. Expect three attempts and one goal. Use separate projects for production and test traffic.
 
 ## Project icons
 
@@ -25,7 +25,7 @@ Use up to 128 events per project. Names use lowercase letters, digits and unders
 }
 ```
 
-The SDK checks names and properties before queuing. The collector independently validates the [wire contract](backend.md#wire-contract) with the current settings. Update clients when adding new instrumentation. Existing reports use the current funnel, so create another project if a change would alter the meaning of historical goals.
+The SDK checks names and properties before queuing. The collector independently validates the [wire contract](backend.md#wire-contract) with the current settings. Register new event names before shipping the client. Reports use the current funnel. Changing the first step excludes older flows that lack that event. Use a separate project to preserve historical reports when changing the start or goal definition.
 
 ## Access and keys
 

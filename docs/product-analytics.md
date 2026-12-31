@@ -2,6 +2,22 @@
 
 Extworks measures a task from its first event to a goal. Define the question and the start and success events before connecting a product. See [project setup](sdk.md) and [the backend guide](backend.md).
 
+## When an attempt starts
+
+Start each user-initiated attempt in the handler for the action that requests the task. Record it before asking for permission, opening a connection or waiting for a response. A click, a keyboard shortcut and a menu command that request the same task should use the same handler. Dispatch analytics without delaying the task.
+
+For example, an export funnel can track these steps.
+
+| Event | When to record it |
+|---|---|
+| `export_requested` | The user activates Export |
+| `export_started` | The worker confirms it started processing |
+| `export_completed` | The application confirms the file was saved |
+
+Keep the same flow ID through those steps. If the user cancels a permission prompt, record a stop on that attempt. If the worker fails to start, record an error. Both attempts belong in the denominator even though neither reached the second step.
+
+Give each explicit retry a new flow. Automatic retries and reconnects continue the existing attempt. Record intermediate milestones once per attempt and count success only on confirmation. Verify that opening the screen alone creates no attempt.
+
 ## Reports
 
 | View | Question |
