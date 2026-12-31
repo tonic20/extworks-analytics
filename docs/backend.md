@@ -37,7 +37,7 @@ The dashboard requests live JSON reports by default. It checks every five second
 
 ## Send a synthetic request
 
-In Manage projects create an enabled extension project with funnel steps `started` and `completed`. Export its public write key as `PUBLIC_KEY`. Run this block in another terminal. It requires curl, date and uuidgen. Each execution creates new event and flow IDs. The two requests inside the loop deliberately reuse the same payload.
+On the **Projects** page, create an enabled extension project with funnel steps `started` and `completed`. Export its public write key as `PUBLIC_KEY`. Run this block in another terminal. It requires curl, date and uuidgen. Each execution creates new event and flow IDs. The two requests inside the loop deliberately reuse the same payload.
 
 ```sh
 base="http://127.0.0.1:${PORT:-8080}"

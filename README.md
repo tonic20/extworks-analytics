@@ -60,7 +60,7 @@ export OWNER_TOKEN="$(openssl rand -hex 32)"
 ./analytics status
 ```
 
-Copy the generated `OWNER_TOKEN` from the shell for local login. Keep it out of client code and Git. Start the server in the same shell.
+In a private terminal, use `printenv OWNER_TOKEN` to copy the local login key. Keep it out of logs, client code and Git. Start the server in the same shell.
 
 ```sh
 ./analytics serve
@@ -68,9 +68,10 @@ Copy the generated `OWNER_TOKEN` from the shell for local login. Keep it out of 
 
 Open [the dashboard](http://127.0.0.1:8080/admin/) and sign in with that key. The live dashboard starts empty.
 
-1. Open **Manage projects** and create an extension project with `started` and `completed` as its two steps.
-2. Follow the [synthetic request example](docs/backend.md#send-a-synthetic-request) to send a first event, or connect the [browser SDK](sdk/README.md).
-3. Select **Today**. Visible reports check for new events every five seconds.
+1. On the **Projects** page, enter a name and a project ID such as `sample-board`. Select **Extension** and clear **Website**.
+2. Under **Funnel steps**, enter `started` and `completed` on separate lines. Click **Create project** and copy the public write key.
+3. Follow the [synthetic request example](docs/backend.md#send-a-synthetic-request) to send a first event, or connect the [browser SDK](sdk/README.md).
+4. Open **View reports** and select **Today**. Visible reports check for new events every five seconds.
 
 Stop the server with Ctrl+C. Run `docker stop analytics-dev` to remove the disposable database and its data. For persistent storage, use the [deployment guide](docs/production.md).
 

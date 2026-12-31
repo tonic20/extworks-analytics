@@ -1,6 +1,6 @@
 # Connect a project
 
-Log in as the owner and open **Manage projects**. On a new installation this is the first page. The catalog lives in PostgreSQL. No rebuild or restart is required.
+Sign in as the owner. A new installation opens the **Projects** page automatically. To return later, select **Manage projects** in the dashboard. The catalog lives in PostgreSQL. No rebuild or restart is required.
 
 1. Choose a stable lowercase project ID and a display name. Select website, extension or event-only delivery. Enable linked web attempts only if the product supports them.
 2. Register exact browser origins, including the scheme and any non-default port. Use HTTPS for sites or HTTP on localhost for development. Do not include paths, wildcards or trailing slashes.
