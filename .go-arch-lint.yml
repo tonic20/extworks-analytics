@@ -1,0 +1,55 @@
+version: 3
+workdir: .
+allow:
+  depOnAnyVendor: false
+vendors:
+  icons:
+    in: [code.dny.dev/ssrf, golang.org/x/net/html]
+  sessions:
+    in: [github.com/alexedwards/scs/v2, github.com/alexedwards/scs/pgxstore]
+  singleflight:
+    in: golang.org/x/sync/singleflight
+  rate:
+    in: golang.org/x/time/rate
+  river:
+    in: [github.com/riverqueue/river, github.com/riverqueue/river/**]
+  database:
+    in: [github.com/jackc/pgx/v5, github.com/jackc/pgx/v5/**]
+  migrations:
+    in: [github.com/pressly/goose/v3, github.com/pressly/goose/v3/lock]
+  http:
+    in: [github.com/labstack/echo/v5, github.com/labstack/echo/v5/middleware]
+components:
+  contracts: { in: contracts }
+  schema: { in: db/migrations }
+  web: { in: web }
+  maintenance: { in: internal/maintenance }
+  fixtures: { in: internal/testdb }
+  command: { in: cmd/analytics }
+  ingestion: { in: internal/ingest }
+  reports: { in: internal/reports }
+  admin: { in: internal/admin }
+deps:
+  contracts:
+    canUse: [database]
+  schema:
+    mayDependOn: [fixtures]
+    canUse: [database, migrations, river]
+  maintenance:
+    mayDependOn: [reports, fixtures, schema, contracts]
+    canUse: [database, river]
+  fixtures:
+    mayDependOn: [contracts]
+    canUse: [database]
+  command:
+    mayDependOn: [ingestion, admin, fixtures, maintenance, web, schema]
+    canUse: [database]
+  ingestion:
+    mayDependOn: [reports, fixtures, schema, contracts]
+    canUse: [database, http, rate]
+  reports:
+    mayDependOn: [contracts, fixtures, schema]
+    canUse: [database, singleflight]
+  admin:
+    mayDependOn: [reports, web, contracts]
+    canUse: [database, http, sessions, icons]

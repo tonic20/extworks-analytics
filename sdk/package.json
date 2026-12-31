@@ -1,0 +1,33 @@
+{
+  "name": "@extworks/analytics",
+  "version": "0.5.0",
+  "description": "Configurable product events for extensions and websites",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "sideEffects": false,
+  "files": [
+    "dist/index.js",
+    "dist/index.d.ts",
+    "dist/client.d.ts",
+    "dist/installation.d.ts",
+    "dist/web.d.ts"
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json --emitDeclarationOnly && esbuild src/index.ts --bundle --format=esm --target=es2022 --outfile=dist/index.js",
+    "prepack": "npm run build",
+    "test": "tsc -p tsconfig.tests.json && node --test tests/*.test.ts"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.5",
+    "esbuild": "0.28.2",
+    "playwright": "1.66.0",
+    "typescript": "5.9.3"
+  }
+}

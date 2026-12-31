@@ -1,0 +1,23 @@
+amends "package://github.com/jdx/hk/releases/download/v2.13.0/hk@2.13.0#/Config.pkl"
+
+hooks {
+  ["pre-commit"] {
+    steps {
+      ["secrets"] {
+        check = "betterleaks git --staged --redact=100 --validation=false"
+      }
+      ["go"] {
+        glob = List("**/*.go")
+        check = "changes=$(gofmt -l {{ files }}) && { test -z \"$changes\" || { echo \"$changes\"; exit 1; }; }"
+      }
+      ["shell"] {
+        glob = List("scripts/*.sh", "ops/production/*.sh")
+        check = "shellcheck {{ files }}"
+      }
+      ["web"] {
+        glob = List("sdk/**/*.ts", "web/landing/javascript/*.js", "web/dashboard/src/**/*.{ts,vue}", "web/dashboard/tests/**/*.{ts,mjs}", "web/vite.config.ts")
+        check = "oxlint --deny-warnings {{ files }}"
+      }
+    }
+  }
+}

@@ -1,0 +1,58 @@
+package contracts
+
+import "testing"
+
+func TestSettings(t *testing.T) {
+	valid := func() Settings {
+		return Settings{
+			ID: "sample", Name: "Sample", Channels: []string{"web"}, Origins: []string{"https://app.example.org", "http://localhost:3000"},
+			Steps: []string{"load", "save"}, Events: map[string]Property{"load": {Key: "mode", Values: []string{"plain"}}, "save": {Source: "plain"}},
+		}
+	}
+	if err := valid().Validate(); err != nil {
+		t.Fatal(err)
+	}
+	for label, mutate := range map[string]func(*Settings){
+		"invalid site":      func(p *Settings) { p.Website = "http://example.org" },
+		"site path":         func(p *Settings) { p.Website = "https://example.org/about" },
+		"site port":         func(p *Settings) { p.Website = "https://example.org:8080" },
+		"invalid slug":      func(p *Settings) { p.ID = "../sample" },
+		"no channels":       func(p *Settings) { p.Channels = nil },
+		"unknown channel":   func(p *Settings) { p.Channels = []string{"other"} },
+		"wrong scope":       func(p *Settings) { p.Channels = []string{"extension"}; p.WebRetention = true },
+		"wildcard":          func(p *Settings) { p.Origins = []string{"https://*.example.org"} },
+		"credentials":       func(p *Settings) { p.Origins = []string{"https://me@app.example.org"} },
+		"insecure":          func(p *Settings) { p.Origins = []string{"http://app.example.org"} },
+		"path":              func(p *Settings) { p.Origins = []string{"https://app.example.org/path"} },
+		"empty step":        func(p *Settings) { p.Steps[1] = "" },
+		"no goal":           func(p *Settings) { p.Steps = p.Steps[:1] },
+		"duplicate":         func(p *Settings) { p.Error = "load" },
+		"undefined":         func(p *Settings) { p.Stop = "stop" },
+		"unknown dimension": func(p *Settings) { p.Dimension = "save" },
+		"reserved":          func(p *Settings) { p.Events["constructor"] = Property{} },
+		"missing source":    func(p *Settings) { p.Events["save"] = Property{Source: "full"} },
+		"free text":         func(p *Settings) { p.Events["save"] = Property{Key: "text"} },
+		"url":               func(p *Settings) { p.Events["save"] = Property{Key: "target", Values: []string{"https://site.test"}} },
+	} {
+		p := valid()
+		mutate(&p)
+		if p.Validate() == nil {
+			t.Errorf("%s was accepted", label)
+		}
+	}
+}
+
+func TestIconOrigin(t *testing.T) {
+	p := Settings{Origins: []string{"chrome-extension://example", "https://app.example.org"}}
+	if p.IconOrigin() != "https://app.example.org" {
+		t.Fatal("missing default website")
+	}
+	p.Website = "https://example.org/"
+	if p.IconOrigin() != "https://example.org" || len(p.Origins) != 2 {
+		t.Fatal("website must not change allowed origins")
+	}
+	p = Settings{}
+	if p.IconOrigin() != "" {
+		t.Fatal("unexpected site")
+	}
+}

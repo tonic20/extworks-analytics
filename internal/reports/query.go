@@ -1,0 +1,139 @@
+package reports
+
+import (
+	"context"
+	"fmt"
+	"net/url"
+	"sync"
+	"sync/atomic"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/tonic20/extworks-analytics/contracts"
+	"golang.org/x/sync/singleflight"
+)
+
+// Reader retains just one immutable aggregate for the owner. Never cache journey
+// rows, installation IDs or the live anonymous event breakdown.
+type Reader struct {
+	latest  atomic.Pointer[snapshot]
+	pending singleflight.Group
+	changes sync.Map
+}
+
+// EventsChanged runs after commit. No report work runs on the ingestion path.
+func (r *Reader) EventsChanged(project string) {
+	r.changes.Store(project, time.Now().UnixNano())
+}
+
+// LiveVersion also advances without writes as pending attempts time out.
+func (r *Reader) LiveVersion(project string, now time.Time) string {
+	last, _ := r.changes.Load(project)
+	return fmt.Sprintf("%v/%d", last, now.Unix()/30)
+}
+
+// Live reports skip the comparison period. Keep two prior days of raw
+// attempts to cover delayed events and the hourly activity refresh.
+func rawDays(span int, q url.Values) int {
+	if q.Get("includeToday") == "1" {
+		return max(span, 3)
+	}
+	return min(90, 2*span)
+}
+
+func reportEnd(now time.Time, q url.Values) time.Time {
+	end := now.UTC().Truncate(Day)
+	if q.Get("includeToday") == "1" {
+		return end.Add(Day)
+	}
+	return end
+}
+
+type snapshot struct {
+	filter string
+	until  time.Time
+	report Report
+}
+
+func (r *Reader) Query(ctx context.Context, pool *pgxpool.Pool, key string, p contracts.Project, span int, q url.Values, now time.Time) (Report, error) {
+	end := reportEnd(now, q)
+	if key == "journeys" {
+		return calculate(ctx, pool, p, span, q, now, true)
+	}
+	report, err := r.aggregate(ctx, pool, p, span, q, now)
+	if err != nil {
+		return Report{}, err
+	}
+	if key == "events" && q.Get("input") == "" && q.Get("channel") == "" {
+		rows, err := pool.Query(ctx, `SELECT name,browser,version,count(*) FROM anonymous_events
+ WHERE project=$1 AND occurred_at >= $2 AND occurred_at < $3 AND ($4='' OR lower(browser)=lower($4)) AND ($5='' OR version=$5)
+ GROUP BY name,browser,version ORDER BY count(*) DESC,name,browser,version LIMIT 100`, p.ID, end.AddDate(0, 0, -span), end, q.Get("browser"), q.Get("version"))
+		if err != nil {
+			return Report{}, err
+		}
+		report.Anonymous, err = pgx.CollectRows(rows, pgx.RowToStructByPos[AnonymousCount])
+		if err != nil {
+			return Report{}, err
+		}
+	}
+	return report, nil
+}
+
+func (r *Reader) aggregate(ctx context.Context, pool *pgxpool.Pool, p contracts.Project, span int, q url.Values, now time.Time) (Report, error) {
+	filter := fmt.Sprintf("%s:%d:%d:%d:%q", p.ID, p.Revision, span, now.UTC().Truncate(Day).Unix(),
+		[]string{q.Get("browser"), q.Get("channel"), q.Get("version"), q.Get("input")})
+	if q.Get("includeToday") == "1" {
+		filter += ":" + r.LiveVersion(p.ID, now)
+	}
+	// A tab switch may cancel the first caller while another tab still needs the same report.
+	result := r.pending.DoChan(filter, func() (any, error) {
+		if cached := r.latest.Load(); cached != nil && cached.filter == filter && now.Before(cached.until) {
+			return cached, nil
+		}
+		work, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+		defer cancel()
+		report, err := calculate(work, pool, p, span, q, now, false)
+		if err != nil {
+			return nil, err
+		}
+		entry := &snapshot{filter, now.Add(30 * time.Second), report}
+		r.latest.Store(entry)
+		return entry, nil
+	})
+	select {
+	case <-ctx.Done():
+		return Report{}, ctx.Err()
+	case completed := <-result:
+		if completed.Err != nil {
+			return Report{}, completed.Err
+		}
+		return completed.Val.(*snapshot).report, nil
+	}
+}
+
+func calculate(ctx context.Context, pool *pgxpool.Pool, p contracts.Project, span int, q url.Values, now time.Time, details bool) (Report, error) {
+	project := p.ID
+	end := reportEnd(now, q)
+	attempts, err := Load(ctx, pool, p.Settings, end.AddDate(0, 0, -rawDays(span, q)), end, now)
+	if err != nil {
+		return Report{}, err
+	}
+	report := Summarize(p.Settings, span, end, attempts, q, details)
+	if err := pool.QueryRow(ctx, `SELECT coalesce(to_char(min(occurred_at) AT TIME ZONE 'UTC','YYYY-MM-DD'),'') FROM events WHERE project=$1`, project).Scan(&report.Since); err != nil {
+		return Report{}, err
+	}
+	if q.Get("includeToday") == "1" || report.Since == "" || report.Since > end.AddDate(0, 0, -2*span).Format(time.DateOnly) {
+		report.Prev = Stats{}
+		report.Previous = nil
+	}
+	if (p.Has("extension") || p.WebRetention) && !details {
+		activity, err := Retention(ctx, pool, p.Settings, span, end, q, attempts)
+		if err != nil {
+			return Report{}, err
+		}
+		report.Activity = &activity
+	}
+
+	return report, nil
+}

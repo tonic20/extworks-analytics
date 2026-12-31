@@ -1,0 +1,23 @@
+{
+	{$TLS_OPTION}
+	admin off
+	log default {
+		level ERROR
+		output discard
+	}
+}
+
+{$SITE_HOST} {
+	encode gzip
+	reverse_proxy app:8080
+}
+
+{$API_HOST} {
+	@ingest path /v1/events /v1/server/events /healthz /readyz
+	handle @ingest {
+		reverse_proxy app:8080 {
+			header_up -Cookie
+		}
+	}
+	respond 404
+}

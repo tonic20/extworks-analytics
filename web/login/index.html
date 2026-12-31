@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="icon" type="image/svg+xml" sizes="any" href="../landing/images/logo.svg" />
+    <title>Owner login · Extworks Analytics</title>
+    <link rel="stylesheet" href="./login.css" />
+  </head>
+  <body>
+    <main>
+      <a href="/">Extworks Analytics</a>
+      <h1>Owner login</h1>
+      <form method="post" action="/admin/login">
+        <input type="hidden" name="csrf" value="{{.}}" />
+        <label
+          >Access key<input type="password" name="key" autocomplete="current-password" required /></label
+        ><button>Log in</button>
+      </form>
+    </main>
+  </body>
+</html>

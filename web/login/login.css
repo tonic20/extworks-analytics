@@ -1,0 +1,33 @@
+body {
+  background: #f5f6fb;
+  color: #191832;
+  font: 16px system-ui;
+  display: grid;
+  place-items: center;
+  min-height: 90vh;
+}
+main {
+  background: white;
+  border: 1px solid #e1e3ed;
+  border-radius: 20px;
+  padding: 36px;
+  width: min(75vw, 330px);
+}
+input,
+button {
+  box-sizing: border-box;
+  font: inherit;
+  width: 100%;
+  padding: 12px;
+  border: 1px solid #cdd1e0;
+  border-radius: 8px;
+  margin: 12px 0;
+}
+button {
+  color: white;
+  background: #6647dc;
+  cursor: pointer;
+}
+a {
+  color: #6346d8;
+}

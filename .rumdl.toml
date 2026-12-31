@@ -1,0 +1,3 @@
+[global]
+# Allow prose and tables to wrap at the reader's viewport width.
+disable = ["MD013"]

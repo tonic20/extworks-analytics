@@ -1,0 +1,30 @@
+# Product analytics
+
+Extworks measures a task from its first event to a goal. Define the question and the start and success events before connecting a product. See [project setup](sdk.md) and [the backend guide](backend.md).
+
+## Reports
+
+| View | Question |
+|---|---|
+| Overview | How many attempts started and how many reached the goal? |
+| Events | Which features appear, how often and in what share of eligible attempts? |
+| Funnels | Which ordered step loses the most attempts? |
+| Retention | How many profiles reach a goal again and how frequently? |
+| Versions | How do goal and error rates vary by extension release? |
+| Journeys | Which events and approved properties preceded a particular outcome? |
+
+Filters apply to the selected project. Ranges include the current UTC day by default. Select **Today** to isolate it. Visible live reports check for changes every five seconds. Choose **Use complete days** to end a multi-day range on yesterday and enable comparisons when a baseline exists. A flow starts on its first start event and has a 30-minute completion window. Event sequence resolves delivery order. The first terminal outcome wins. Feature events within the window still count after success. An explicit stop is short, an unfinished attempt is pending until timeout and then unknown. Repeated events increase counts but reach counts each eligible attempt once.
+
+## Identity and activity
+
+A random UUID identifies a browser profile or extension installation within one project. It is pseudonymous. Clearing storage or resetting the ID starts a new history. Different devices remain separate. Do not send names, account identifiers, URLs, text, files or other user content.
+
+DAU, WAU and MAU count distinct IDs that reached a goal over 1, 7 and 30 UTC days ending on the last selected date, including activity so far on a partial day. Changing the chart range changes the number of plotted dates. Frequency shows the distribution of successful days over the last 30 days. Unlinked attempts contribute to ordinary reports only. Event-only clients supply neither flows nor persistent IDs.
+
+Cohorts use the first observed goal, grouped into seven-day rows. D1, D3, D7, D14 and D30 measure another goal exactly that many UTC dates later. The denominator includes only IDs whose return day has ended in UTC. Cohort filters select the first goal and a later release can still count as a return. Active counts filter each successful day. A profile can have many attempts on a day and count once.
+
+## Architecture and storage
+
+One Go process serves the Echo collector, authenticated reports, a Vue dashboard, public pages and a River worker. PostgreSQL stores project definitions, event rows, flow dimensions and daily activity. Public and private hosts are isolated. The database starts empty. Synthetic examples are confined to tests and the offline demo.
+
+The worker rebuilds recent history hourly. Reports merge fresh attempts with prior daily records without double counting. Activity expires after 119 days and a profile returning after that gap can enter a new cohort. Raw event pruning is configurable. See [maintenance](backend.md#maintenance) and [operational checks](production.md) before rollout.

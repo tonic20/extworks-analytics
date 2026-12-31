@@ -1,0 +1,189 @@
+import { randomUUID } from 'node:crypto'
+import { chromium } from 'playwright'
+import assert from 'node:assert/strict'
+const browser = await chromium.launch()
+try {
+  const page = await browser.newPage()
+  const errors = []
+  page.setDefaultTimeout(5000)
+  page.on('pageerror', (err) => errors.push(err.message))
+  const click = (name) => page.getByRole('button', { name, exact: true }).first().click()
+  const text = (value) => page.getByText(value, { exact: false }).first().waitFor()
+  const privateRequests = []
+  page.on('request', (r) => {
+    if (r.url().includes('/admin/api/')) privateRequests.push(r.url())
+  })
+  for (const width of [375, 1440]) {
+    await page.setViewportSize({ width, height: 900 })
+    await page.goto(process.argv[2])
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width)
+    assert.ok(
+      await page.evaluate(() => [...document.images].every((img) => !img.src || img.naturalWidth > 0)),
+    )
+    await page.getByLabel('Enlarge Retention').click()
+    const viewer = page.getByRole('dialog')
+    await viewer.waitFor()
+    assert.match(
+      await viewer.locator('img').getAttribute('src'),
+      /\/assets\/build\/retention-[\w-]+\.png$/,
+    )
+    await click('Close')
+    await viewer.waitFor({ state: 'hidden' })
+  }
+  const cached = await page.evaluate(() =>
+    performance.getEntriesByType('resource').filter((r) => r.name.includes('/assets/build/')),
+  )
+  assert.ok(cached.length >= 5)
+  assert.ok(cached.every((r) => r.transferSize === 0))
+  assert.equal(privateRequests.length, 0)
+  await page.goto(process.argv[2])
+  await page.getByRole('link', { name: 'Log in' }).click()
+  await page.route('**/admin/api/projects/*/icon?*', (route) =>
+    route.request().url().includes('/sample-board/')
+      ? route.fulfill({
+          contentType: 'image/svg+xml',
+          body: '<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32"><circle cx="16" cy="16" r="15"/></svg>',
+        })
+      : route.fulfill({ status: 404 }),
+  )
+  await page.getByLabel('Access key').fill(process.env.OWNER_TOKEN)
+  await click('Log in')
+  await page.locator('.summary-metrics').waitFor()
+  await page.locator('.trend svg').first().waitFor()
+  assert.deepEqual(await page.locator('.big').allTextContents(), ['1', '1', '100.0%', '0.0%'])
+  await page.goto(process.argv[2])
+  await page.getByRole('link', { name: 'Open dashboard' }).click()
+  await page.locator('.summary-metrics').waitFor()
+  await page.waitForFunction(() => document.querySelector('.project img')?.naturalWidth > 0)
+  const download = page.waitForEvent('download')
+  await click('Export daily totals as CSV')
+  assert.equal((await download).suggestedFilename(), 'daily.csv')
+  await click('Versions')
+  await text('8.1.9')
+  await click('Journeys')
+  await page.locator('tbody tr').first().click()
+  await text('Browser history')
+  assert.equal(await page.locator('.timeline').count(), 3)
+  await page.keyboard.press('Escape')
+  await click('Retention')
+  await text('Retention by first goal')
+  assert.equal(await page.locator('.big').first().innerText(), '1')
+  await click('Events')
+  await text('task_saved')
+  await text('Event-only sources')
+  await click('Funnels')
+  await page.locator('.funnel').waitFor()
+  await page.route('**/reports/overview?*', (route) => route.fulfill({ status: 503 }), { times: 1 })
+  await click('Overview')
+  await text('Report unavailable')
+  assert.equal(await page.locator('.big').count(), 0)
+  await click('Retry')
+  await page.locator('.summary-metrics').waitFor()
+  await text('Live · Today so far')
+  const delay = Promise.withResolvers()
+  await page.route(
+    '**/reports/overview?*',
+    async (route) => {
+      await delay.promise
+      await route.continue()
+    },
+    { times: 1 },
+  )
+  await page.reload()
+  await text('Loading report')
+  await page.locator('.project').click()
+  await page.locator('aside .list .letter').first().waitFor()
+  await click('Sample Editor')
+  await text('No attempts match')
+  delay.resolve()
+  await page.goBack()
+  await page.locator('.summary-metrics').waitFor()
+  await click('Use complete days')
+  await text('No attempts match')
+  await click('Include today')
+  await page.locator('.summary-metrics').waitFor()
+  await page.locator('.tools .popup button').first().click()
+  await click('Today')
+  await page.locator('.summary-metrics').waitFor()
+  const poll = page.waitForResponse(
+    (r) => r.url().includes('/reports/overview?') && r.status() === 304,
+    { timeout: 13000 },
+  )
+  const check = await poll
+  assert.match(check.url(), /days=1&includeToday=1/)
+  const receipt = await page.request.post(process.argv[2] + '/v1/events', {
+    headers: { Origin: 'https://site.test' },
+    data: {
+      project: 'sample-board',
+      channel: 'web',
+      browser: 'chrome',
+      events: [
+        {
+          event_id: randomUUID(),
+          flow_id: randomUUID(),
+          seq: 1,
+          name: 'task_opened',
+          occurred_at: new Date().toISOString(),
+        },
+      ],
+    },
+  })
+  assert.equal(receipt.status(), 200)
+  await page.locator('.big').first().filter({ hasText: /^2$/ }).waitFor({ timeout: 9000 })
+  await text('1 pending')
+  await page.locator('.project').click()
+  await click('Sample Store')
+  await text('Order placed')
+  assert.deepEqual(await page.locator('.big').allTextContents(), ['1', '1', '100.0%', '0.0%'])
+  assert.equal(await page.getByRole('button', { name: 'Retention', exact: true }).count(), 1)
+  await click('Retention')
+  await text('Retention by first goal')
+  assert.equal(await page.locator('.big').first().innerText(), '1')
+  await click('Funnels')
+  await text('Conversion funnel')
+  await text('Order placed')
+  await click('Manage projects')
+  await page.reload()
+  await text('New project')
+  const chartRequests = await page.evaluate(() =>
+    performance.getEntriesByType('resource').filter((r) => /\/(charts|renderer)-.*\.js$/.test(r.name)),
+  )
+  assert.equal(chartRequests.length, 0)
+  await click('New project')
+  await page.getByLabel('Project name').fill('Test service')
+  await page.getByLabel('Project ID').fill('test-service')
+  await page.getByLabel('Project website').fill('https://brand.test')
+  await page.getByLabel('Allowed origins').fill('https://service.test')
+  await page.getByLabel('Funnel steps').fill('started\ncompleted')
+  await click('Create project')
+  await text('Project keys')
+  assert.equal(await page.getByLabel('Project website').inputValue(), 'https://brand.test')
+  assert.equal(await page.getByLabel('Allowed origins').inputValue(), 'https://service.test')
+  const publicKey = page.locator('.fields > code').first()
+  const original = await publicKey.innerText()
+  assert.match(original, /^pk_/)
+  const config = JSON.parse(await page.locator('details pre').textContent())
+  assert.equal(config.project, original)
+  assert.equal(config.projectId, 'test-service')
+  assert.deepEqual(config.origins, ['https://service.test'])
+  assert.equal(config.webRetention, false)
+  page.on('dialog', (d) => d.accept())
+  await click('Rotate public key')
+  await page.getByText(original, { exact: true }).waitFor({ state: 'hidden' })
+  assert.match(await publicKey.innerText(), /^pk_/)
+  await click('Issue server key')
+  await text('Copy now')
+  await click('Revoke server key')
+  await text('Issue server key')
+  await page.getByLabel('Project name').fill('Updated service')
+  await click('Save settings')
+  await text('Updated service')
+  await click('View reports')
+  await text('No attempts match')
+  await click('Log out')
+  await page.getByRole('link', { name: 'Log in' }).waitFor()
+  assert.equal((await page.request.get(process.argv[2] + '/admin/api/reports/events')).status(), 401)
+  assert.deepEqual(errors, [])
+} finally {
+  await browser.close()
+}

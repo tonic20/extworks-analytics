@@ -1,0 +1,448 @@
+<script setup lang="ts">
+import { ref, computed, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import { ArrowLeft, Plus, KeyRound, Settings2, Copy } from '@lucide/vue'
+import ProjectIcon from './ProjectIcon.vue'
+import LogoutForm from './LogoutForm.vue'
+import { api, blank, type Project, type Rule } from './projects'
+const props = defineProps<{ projects: Project[] }>()
+const emit = defineEmits<{ refresh: [] }>()
+const route = useRoute(),
+  router = useRouter()
+const selected = computed(
+  () => props.projects.find((p) => p.id === route.query.project) ?? props.projects[0],
+)
+const form = ref(blank())
+const origins = ref(''),
+  steps = ref(''),
+  extra = ref(''),
+  rules = ref('')
+const busy = ref(false),
+  message = ref(''),
+  error = ref(''),
+  secret = ref('')
+function edit(p: Project) {
+  form.value = structuredClone(p)
+  origins.value = (p.origins || []).join('\n')
+  steps.value = p.steps.join('\n')
+  extra.value = Object.keys(p.events)
+    .filter((k) => ![...p.steps, p.error, p.stop].includes(k))
+    .join('\n')
+  const advanced = Object.entries(p.events).filter(([, v]) => Object.keys(v).length)
+  rules.value = advanced.length ? JSON.stringify(Object.fromEntries(advanced), null, 2) : ''
+  secret.value = message.value = error.value = ''
+}
+watch(
+  selected,
+  (p) => {
+    if (p && p.id === form.value.id && p.revision === form.value.revision) return
+    edit(p ?? blank())
+  },
+  { immediate: true },
+)
+const split = (s: string) => s.split(/[\s,]+/).filter(Boolean)
+async function save() {
+  error.value = message.value = secret.value = ''
+  busy.value = true
+  try {
+    const p = form.value
+    const parsed: Record<string, Rule> = JSON.parse(rules.value || '{}')
+    const stepsList = split(steps.value)
+    const names = [...stepsList, ...split(extra.value), p.error, p.stop].filter(Boolean)
+    if (
+      !parsed ||
+      Array.isArray(parsed) ||
+      typeof parsed !== 'object' ||
+      Object.keys(parsed).some((k) => !names.includes(k))
+    )
+      throw Error('Rules must refer to events in this project.')
+    const events = Object.fromEntries(names.map((k) => [k, Object.hasOwn(parsed, k) ? parsed[k] : {}]))
+    const data = {
+      ...p,
+      webRetention: p.channels.includes('web') && p.webRetention,
+      origins: split(origins.value),
+      steps: stepsList,
+      events,
+    }
+    await api('', data)
+    await router.replace({ path: '/projects', query: { project: p.id } })
+    emit('refresh')
+    message.value = 'Saved'
+  } catch (e) {
+    error.value = (e as Error).message
+  } finally {
+    busy.value = false
+  }
+}
+async function key(op: string) {
+  const p = form.value
+  if (!window.confirm('Apply this key change now? Any replaced key will stop working immediately.'))
+    return
+  busy.value = true
+  error.value = message.value = secret.value = ''
+  try {
+    const result = await api('/' + p.id + '/keys/' + op, { revision: p.revision })
+    secret.value = result.secret
+    p.revision = result.revision
+    if (op.endsWith('server')) p.hasSecret = op.startsWith('rotate')
+    else p.publicKey = result.publicKey
+    message.value = 'Key updated'
+    emit('refresh')
+  } catch (e) {
+    error.value = (e as Error).message
+  } finally {
+    busy.value = false
+  }
+}
+async function copy(value: string) {
+  try {
+    await navigator.clipboard.writeText(value)
+    message.value = 'Copied'
+  } catch {
+    error.value = 'Select and copy the value manually.'
+  }
+}
+const snippet = computed(() => {
+  const { publicKey, id, events, channels, origins, webRetention } = form.value
+  const web = channels.includes('web') ? { origins, webRetention } : {}
+  return JSON.stringify({ project: publicKey, projectId: id, ...web, events }, null, 2)
+})
+function selectProject(p: Project) {
+  router.replace({ path: '/projects', query: { project: p.id } })
+  edit(p)
+}
+function dashboard() {
+  router.push({ path: '/overview', query: { project: form.value.id } })
+}
+</script>
+<template>
+  <div class="shell settings">
+    <div class="wrap-settings">
+      <div class="between">
+        <button v-if="projects.length" class="link" @click="dashboard">
+          <ArrowLeft :size="16" />Dashboard</button
+        ><span v-else>Extworks Analytics</span>
+        <LogoutForm />
+      </div>
+      <div class="between wrap">
+        <h1>Projects</h1>
+        <button class="btn primary" @click="edit(blank())" :disabled="busy">
+          <Plus :size="16" />New project
+        </button>
+      </div>
+      <div class="settings-grid">
+        <div class="project-list">
+          <button
+            v-for="p in projects"
+            :key="p.id"
+            :class="{ active: p.id === form.id && form.revision }"
+            :disabled="busy"
+            @click="selectProject(p)"
+          >
+            <ProjectIcon :project="p" /><b>{{ p.name }}</b
+            ><small>{{ p.enabled ? 'Collecting enabled' : 'Paused' }} · {{ p.id }}</small>
+          </button>
+          <p v-if="!projects.length">Create your first project to start collecting events.</p>
+        </div>
+        <div class="settings-panel">
+          <form class="card fields" @submit.prevent="save">
+            <h2 class="row">
+              <Settings2 :size="18" />{{ form.revision ? 'Project settings' : 'New project' }}
+            </h2>
+            <label
+              >Project name<input
+                v-model.trim="form.name"
+                required
+                maxlength="120"
+                placeholder="My site"
+            /></label>
+            <label
+              >Project ID<input
+                v-model.trim="form.id"
+                :readonly="!!form.revision"
+                required
+                pattern="[a-z][a-z0-9\-]{0,62}"
+                placeholder="my-site"
+            /></label>
+            <label
+              >Project website<input
+                type="url"
+                v-model.trim="form.website"
+                placeholder="https://example.org"
+                maxlength="300"
+              />
+              <small
+                >Optional. The icon comes from this site or the first HTTPS origin below. Website
+                settings affect only the icon.</small
+              >
+            </label>
+            <label class="row"
+              ><input type="checkbox" v-model="form.enabled" />Enable event collection</label
+            >
+            <div class="row wrap">
+              <label class="row" v-for="ch in ['web', 'extension', 'event']" :key="ch"
+                ><input type="checkbox" v-model="form.channels" :value="ch" />{{
+                  ch === 'event' ? 'Event only' : ch === 'web' ? 'Website' : 'Extension'
+                }}</label
+              >
+            </div>
+            <label v-if="form.channels.includes('web')" class="row"
+              ><input type="checkbox" v-model="form.webRetention" />Accept persistent browser IDs for
+              retention</label
+            >
+            <label
+              >Allowed origins<textarea
+                v-model="origins"
+                rows="2"
+                placeholder="https://example.org"
+              ></textarea
+              ><small
+                >One exact origin per line. Include the scheme and omit the path. Web requests need an
+                allowed origin.</small
+              ></label
+            >
+            <label
+              >Funnel steps<textarea
+                v-model="steps"
+                required
+                rows="3"
+                placeholder="started&#10;completed"
+              ></textarea
+              ><small
+                >One event per line in order. The first starts an attempt and the last marks
+                success.</small
+              ></label
+            >
+            <div class="paired">
+              <label>Error event<input v-model.trim="form.error" placeholder="Optional" /></label
+              ><label>Stop event<input v-model.trim="form.stop" placeholder="Optional" /></label>
+            </div>
+            <label
+              >Additional events<textarea
+                rows="2"
+                v-model="extra"
+                placeholder="Optional feature events"
+              ></textarea>
+            </label>
+            <details>
+              <summary>Event properties and breakdown</summary>
+              <label
+                >Allowed property values (JSON)<textarea
+                  v-model.trim="rules"
+                  rows="6"
+                  placeholder='{"started":{"key":"input","values":["file","tab"]}}'
+                ></textarea>
+              </label>
+              <label
+                >Breakdown event<input
+                  v-model.trim="form.dimension"
+                  placeholder="Optional event with a property"
+              /></label>
+            </details>
+            <div class="between">
+              <button class="btn primary" :disabled="busy">
+                {{ form.revision ? 'Save settings' : 'Create project' }}
+              </button>
+              <button v-if="form.revision" type="button" class="link" @click="dashboard">
+                View reports
+              </button>
+            </div>
+          </form>
+          <p role="alert" v-if="error" class="feedback problem">{{ error }}</p>
+          <p role="status" v-if="message" class="feedback">{{ message }}</p>
+          <section class="card fields" v-if="form.revision">
+            <h2 class="row"><KeyRound :size="18" />Project keys</h2>
+            <h3>Public write key</h3>
+            <small>Use this key as the SDK project argument. It cannot read reports.</small>
+            <code v-if="form.publicKey">{{ form.publicKey }}</code>
+            <div class="row wrap">
+              <button class="link" v-if="form.publicKey" @click="copy(form.publicKey)">
+                <Copy :size="14" />Copy key
+              </button>
+              <button class="link" @click="key('rotate-public')" :disabled="busy">
+                {{ form.publicKey ? 'Rotate public key' : 'Issue public key' }}
+              </button>
+              <button
+                v-if="form.publicKey"
+                class="danger"
+                @click="key('revoke-public')"
+                :disabled="busy"
+              >
+                Revoke public key
+              </button>
+            </div>
+            <details v-if="form.publicKey">
+              <summary>SDK configuration</summary>
+              <pre>{{ snippet }}</pre>
+              <button class="link" @click="copy(snippet)">Copy configuration</button>
+            </details>
+            <h3>Server key</h3>
+            <small
+              >Use the project ID and a Bearer token on the server endpoint. Keep this secret out of
+              browser code.</small
+            >
+            <div v-if="secret" class="reveal">
+              <strong>Copy now. This key is shown once.</strong><code>{{ secret }}</code
+              ><button class="link" @click="copy(secret)">Copy server key</button>
+            </div>
+            <div class="row wrap">
+              <button class="link" @click="key('rotate-server')" :disabled="busy">
+                {{ form.hasSecret ? 'Rotate server key' : 'Issue server key' }}
+              </button>
+              <button
+                v-if="form.hasSecret"
+                class="danger"
+                @click="key('revoke-server')"
+                :disabled="busy"
+              >
+                Revoke server key
+              </button>
+            </div>
+          </section>
+        </div>
+      </div>
+    </div>
+  </div>
+</template>
+<style scoped>
+.paired {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+.wrap-settings {
+  width: min(980px, 94%);
+  margin: auto;
+  padding: 28px 0 64px;
+  display: grid;
+  gap: 26px;
+}
+.settings-grid {
+  display: grid;
+  grid-template-columns: 230px minmax(0, 1fr);
+  gap: 24px;
+  align-items: start;
+}
+.project-list,
+.settings-panel,
+.fields {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+}
+.fields {
+  padding: 24px;
+}
+.project-list {
+  gap: 4px;
+}
+.project-list button .project-icon {
+  grid-row: span 2;
+}
+.project-list button {
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr);
+  gap: 4px 10px;
+  padding: 14px;
+  border-radius: 10px;
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.project-list button:hover,
+.project-list .active {
+  background: var(--tint);
+  color: var(--brand);
+}
+label:not(.row) {
+  display: grid;
+  gap: 7px;
+  font-weight: 600;
+  min-width: 0;
+}
+label.row {
+  gap: 7px;
+}
+small {
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--muted);
+  line-height: 1.55;
+}
+input:not([type='checkbox']),
+textarea,
+code,
+pre {
+  min-width: 0;
+  width: 100%;
+  padding: 11px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  font: inherit;
+  background: var(--paper);
+  font-weight: 400;
+  line-height: 1.4;
+}
+input:read-only:not([type='checkbox']),
+code,
+pre {
+  background: var(--bg);
+}
+code,
+pre {
+  display: block;
+  font: 13px/1.6 monospace;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+textarea {
+  resize: vertical;
+}
+input[type='checkbox'] {
+  accent-color: var(--brand);
+  width: 16px;
+  height: 16px;
+}
+summary {
+  cursor: pointer;
+  color: var(--brand);
+  font-weight: 600;
+}
+details[open] summary {
+  margin-bottom: 16px;
+}
+details label + label {
+  margin-top: 12px;
+}
+.danger,
+.problem {
+  color: var(--coral);
+}
+.reveal {
+  display: grid;
+  gap: 12px;
+  background: var(--tint);
+  padding: 16px;
+  border-radius: 10px;
+}
+.feedback {
+  position: sticky;
+  bottom: 15px;
+  padding: 12px 16px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--paper);
+  box-shadow: 0 6px 24px #15162c15;
+}
+@media (max-width: 700px) {
+  .settings-grid,
+  .paired {
+    grid-template-columns: 1fr;
+  }
+  .wrap-settings {
+    padding-top: 18px;
+  }
+  .fields {
+    padding: 16px;
+  }
+}
+</style>

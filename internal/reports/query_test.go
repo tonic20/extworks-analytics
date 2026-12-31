@@ -1,0 +1,144 @@
+package reports
+
+import (
+	"net/url"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/tonic20/extworks-analytics/contracts"
+	"github.com/tonic20/extworks-analytics/db/migrations"
+	"github.com/tonic20/extworks-analytics/internal/testdb"
+)
+
+func TestReportCache(t *testing.T) {
+	ctx, pool := t.Context(), testdb.Pool(t)
+	if err := migrations.Up(ctx, pool); err != nil {
+		t.Fatal(err)
+	}
+	testdb.Seed(t, pool)
+	var reader Reader
+	p := contracts.Project{Settings: testdb.Projects["sample-board"], Revision: 1}
+	now := time.Now().UTC().Truncate(Day).Add(-time.Second)
+	var filters url.Values
+	read := func(key string) Report {
+		t.Helper()
+		report, err := reader.Query(ctx, pool, key, p, 7, filters, now)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return report
+	}
+	read("overview")
+	first := reader.latest.Load()
+	if _, err := pool.Exec(ctx, `INSERT INTO anonymous_events VALUES ('sample-board',gen_random_uuid(),'chrome','1.1',$1,'reminder_enabled','{}')`, now.Add(-Day)); err != nil {
+		t.Fatal(err)
+	}
+	if got := read("events"); len(got.Anonymous) != 1 || reader.latest.Load() != first {
+		t.Fatal("expected fresh anonymous counts on a shared aggregate")
+	}
+	if got := read("versions"); len(got.Anonymous) != 0 {
+		t.Fatal("anonymous rows leaked into another report")
+	}
+	filters = url.Values{"flow": {"detail"}, "offset": {"12"}}
+	read("journeys")
+	if reader.latest.Load() != first || read("overview").Offset != 0 {
+		t.Fatal("journey filters affected aggregate")
+	}
+	assertMiss := func(reason string) {
+		t.Helper()
+		before := reader.latest.Load()
+		read("overview")
+		if reader.latest.Load() == before {
+			t.Fatalf("reused snapshot across %s", reason)
+		}
+	}
+	now = now.Add(time.Second)
+	assertMiss("UTC midnight")
+	now = now.Add(30 * time.Second)
+	assertMiss("expiration")
+	filters.Set("browser", "Chrome")
+	assertMiss("dimensions")
+	p.Revision++
+	assertMiss("project revision")
+	p.Settings = testdb.Projects["sample-store"]
+	assertMiss("project ID")
+
+	// Concurrent misses must share one immutable aggregate.
+	now = now.Add(time.Minute)
+	var wg sync.WaitGroup
+	results := make([]Report, 8)
+	for i := range results {
+		wg.Go(func() {
+			report, err := reader.Query(ctx, pool, "overview", p, 7, filters, now)
+			if err != nil {
+				t.Error(err)
+			}
+			results[i] = report
+		})
+	}
+	wg.Wait()
+	for _, got := range results {
+		if got.Activity == nil || got.Activity != results[0].Activity {
+			t.Fatal("duplicate refresh")
+		}
+	}
+}
+
+func TestLiveDay(t *testing.T) {
+	ctx, pool := t.Context(), testdb.Pool(t)
+	if err := migrations.Up(ctx, pool); err != nil {
+		t.Fatal(err)
+	}
+	testdb.Seed(t, pool)
+	var reader Reader
+	p := contracts.Project{Settings: testdb.Projects["sample-board"], Revision: 1}
+	today := time.Now().UTC().Truncate(Day)
+	now := today.Add(Day - time.Minute)
+	live := url.Values{"includeToday": {"1"}}
+	read := func(key string, span int, q url.Values) Report {
+		t.Helper()
+		report, err := reader.Query(ctx, pool, key, p, span, q, now)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return report
+	}
+	read("overview", 1, live)
+	before := reader.latest.Load()
+	if _, err := pool.Exec(ctx, `WITH added AS (
+ INSERT INTO flows(project,flow_id,channel,browser) VALUES('sample-board',gen_random_uuid(),'web','chrome')
+ RETURNING project,flow_id)
+ INSERT INTO events(project,event_id,flow_id,seq,occurred_at,name,props)
+ SELECT project,gen_random_uuid(),flow_id,1,$1::timestamptz+interval '10 seconds','task_opened','{}' FROM added`, now); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `INSERT INTO anonymous_events
+ SELECT 'sample-board',gen_random_uuid(),'chrome','1.1',$1::timestamptz+i*interval '10 seconds','reminder_enabled','{}'
+ FROM generate_series(0,6) i`, now); err != nil {
+		t.Fatal(err)
+	}
+	reader.EventsChanged("sample-store")
+	if read("overview", 1, live).Now.N != 0 || reader.latest.Load() != before {
+		t.Fatal("unrelated project invalidated cached data")
+	}
+	reader.EventsChanged(p.ID)
+	got := read("events", 1, live)
+	if got.End != today.UnixMilli() || got.Now.Open != 1 || got.Previous != nil || len(got.History) != 1 || len(got.Anonymous) != 1 || got.Anonymous[0].Count != 6 {
+		t.Fatalf("unexpected live report %+v", got)
+	}
+	if got := read("journeys", 1, live); len(got.Rows) != 1 || got.Rows[0].Day != 0 {
+		t.Fatal("missing live journey")
+	}
+	if read("overview", 7, nil).Now.N != 0 || read("overview", 7, live).Now.N != 1 {
+		t.Fatal("closed and live periods must be distinct")
+	}
+	now = now.Add(time.Minute)
+	if read("overview", 1, live).Now.N != 0 || read("overview", 7, nil).Now.Open != 1 {
+		t.Fatal("UTC rollover lost or duplicated a pending attempt")
+	}
+	now = now.Add(Window)
+	if read("overview", 7, live).Now.Open != 0 {
+		t.Fatal("expired attempt still pending")
+	}
+}

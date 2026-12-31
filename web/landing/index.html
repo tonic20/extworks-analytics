@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="icon" type="image/svg+xml" sizes="any" href="./images/logo.svg" />
+    <title>Extworks Analytics · Product analytics for extensions and websites</title>
+    <meta
+      name="description"
+      content="Lightweight, self-hosted product analytics for browser extensions and websites. See which features people use, where they stop and how often they come back."
+    />
+    <link rel="stylesheet" media="all" href="./stylesheets/site.css" />
+    <script type="module" src="./javascript/gallery.js"></script>
+  </head>
+  <body>
+    <nav aria-label="Owner access">
+      <div class="brand">
+        <img alt="" width="35" height="35" src="./images/logo.svg" />Extworks Analytics
+      </div>
+      {{if .}}<a class="action" href="/admin/">Open dashboard</a>{{else}}<a
+        class="action"
+        href="/admin/login"
+        >Log in</a
+      >{{end}}
+    </nav>
+    <main>
+      <section>
+        <div>
+          <strong>Product analytics for extensions &amp; websites</strong>
+          <h1>How do people use your product?</h1>
+          <p>
+            GA4 tells me how people find my sites. What happens next is harder to see. How many people
+            tried the feature I just shipped? Where did they get stuck? Did they come back?
+          </p>
+          <p>
+            I didn’t want to run a full analytics platform just to find out. So I built Extworks, a
+            lightweight open-source tool I can host myself for all my sites and browser extensions.
+          </p>
+          <div class="links">
+            <a href="#retention">How retention works ↓</a>
+            <a href="#open-source">Open source ↓</a>
+          </div>
+        </div>
+        <figure>
+          <button class="preview" type="button" aria-haspopup="dialog" aria-label="Enlarge Overview">
+            <img src="./images/overview.png" alt="Sample board activity and a three-step task funnel" />
+          </button>
+          <figcaption>
+            <b>01 &nbsp; Overview.</b> On this sample board, 15,544 attempts reached the editing step and
+            12,408 ended in a save. That’s the biggest drop in the funnel, so I’d look there first.
+          </figcaption>
+        </figure>
+      </section>
+      <section id="retention">
+        <div>
+          <strong>Retention</strong>
+          <h2>Do people save another task a week later?</h2>
+          <p>
+            You choose which steps to track and what counts as success. For a task board, I’d track
+            opening, editing and saving a task. A return only counts when someone saves again.
+          </p>
+          <p>
+            Extworks uses a random ID for each browser profile or extension installation in a project.
+            That’s how it counts daily, weekly and monthly activity. Attempts without an ID still appear
+            in the funnel.
+          </p>
+        </div>
+        <figure>
+          <button class="preview" type="button" aria-haspopup="dialog" aria-label="Enlarge Retention">
+            <img
+              src="./images/retention.png"
+              alt="Active users over time and retention by first saved task"
+            />
+          </button>
+          <figcaption>
+            <b>02 &nbsp; Retention.</b> The D7 column shows that 8.6% of eligible profiles saved another
+            task exactly seven days after their first save.
+          </figcaption>
+        </figure>
+      </section>
+      <section id="open-source">
+        <div>
+          <strong>Open source</strong>
+          <h2>Run Extworks on your own server</h2>
+          <p>
+            I wanted to keep self-hosting simple. One Go process collects events, runs background jobs
+            and serves the dashboard. PostgreSQL is the only database you need.
+          </p>
+          <a href="https://github.com/tonic20/extworks-analytics">View the source on GitHub ↗</a>
+        </div>
+        <dl aria-label="Technology stack">
+          <div>
+            <dt>Backend</dt>
+            <dd>Go, Echo and River</dd>
+          </div>
+          <div>
+            <dt>Database</dt>
+            <dd>PostgreSQL</dd>
+          </div>
+          <div>
+            <dt>Dashboard</dt>
+            <dd>Vue 3, TypeScript and Apache ECharts</dd>
+          </div>
+          <div>
+            <dt>Browser SDK</dt>
+            <dd>
+              <a href="https://github.com/tonic20/extworks-analytics-sdk">TypeScript SDK ↗</a>
+              with no runtime dependencies
+            </dd>
+          </div>
+        </dl>
+      </section>
+    </main>
+    <dialog id="gallery" aria-label="Enlarged report">
+      <form method="dialog"><button autofocus>Close</button></form>
+      <img alt="" />
+    </dialog>
+    <footer>Sample reports use synthetic data. Select an image to enlarge it.</footer>
+  </body>
+</html>

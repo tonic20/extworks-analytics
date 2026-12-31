@@ -1,0 +1,108 @@
+package ingest
+
+import (
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/json"
+	"net/http/httptest"
+	"strings"
+	"testing"
+
+	"github.com/tonic20/extworks-analytics/internal/testdb"
+)
+
+func TestProducerControls(t *testing.T) {
+	s := testStore(t)
+	token := rand.Text() + rand.Text()
+	const site = "https://site.test"
+	hash := sha256.Sum256([]byte(token))
+	if _, err := s.Pool.Exec(t.Context(), "UPDATE projects SET server_hash=$1 WHERE id='sample-board'", hash[:]); err != nil {
+		t.Fatal(err)
+	}
+	h := Controlled(s, Options{EventsPerMinute: 2, RequestsPerMinute: 6})
+	b := sample()
+	b.Channel = "event"
+	b.Events[0].FlowID = ""
+	b.Events[0].Seq = 0
+	if b.Validate(b.Events[0].OccurredAt, testdb.Projects[b.Project]) == nil {
+		t.Fatal("installation on anonymous event")
+	}
+	b.InstallationID = ""
+	send := func(method, path, origin, key string, want int) string {
+		t.Helper()
+		data, _ := json.Marshal(b)
+		r := httptest.NewRequest(method, path, strings.NewReader(string(data)))
+		r.Header.Set("Content-Type", "application/json")
+		r.Header.Set("Origin", origin)
+		r.Header.Set("Authorization", "Bearer "+key)
+		r.Header.Set("Access-Control-Request-Method", "POST")
+		r.Header.Set("Access-Control-Request-Headers", "content-type")
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		if w.Code != want {
+			t.Fatalf("%s %s: got %d, want %d", method, path, w.Code, want)
+		}
+		if want == 429 && w.Header().Get("Retry-After") == "" {
+			t.Fatal("missing retry interval")
+		}
+		if want == 204 && w.Header().Get("Access-Control-Allow-Origin") != site {
+			t.Fatal("missing CORS")
+		}
+		return w.Body.String()
+	}
+	const client = "/v1/events"
+	const server = "/v1/server/events"
+	send("OPTIONS", client, site, "", 204)
+	send("POST", client, "null", "", 403)
+	send("POST", client, "https://other.test", "", 403)
+	send("POST", server, site, token, 403)
+	send("POST", server, "", "", 401)
+	send("POST", server, "", "incorrect", 401)
+	send("POST", server, "", token, 200)
+	if !strings.Contains(send("POST", client, site, "", 200), `"duplicates":1`) {
+		t.Fatal("retry double counted")
+	}
+	b.Events[0].Props["mode"] = "simple"
+	send("POST", client, site, "", 409)
+	send("POST", client, site, "", 429)
+	b.Events[0].Seq = 1
+	send("POST", client, site, "", 400)
+	send("POST", client, site, "", 429)
+	// Exhausting the client request budget must not block preflights or server traffic.
+	send("OPTIONS", client, site, "", 204)
+	send("POST", server, "", token, 400)
+	var n int
+	if err := s.Pool.QueryRow(t.Context(), "SELECT (SELECT count(*) FROM flows)+(SELECT count(*) FROM events)").Scan(&n); err != nil || n != 0 {
+		t.Fatal("unexpected linked events", n, err)
+	}
+}
+
+func TestWebProducer(t *testing.T) {
+	const siteOrigin = "https://store.test"
+	const other = "https://example.test"
+	h := Handler(testStore(t))
+	b := sample()
+	send := func(origin string, want int) {
+		t.Helper()
+		data, _ := json.Marshal(b)
+		r := httptest.NewRequest("POST", "/v1/events", strings.NewReader(string(data)))
+		r.Header.Set("Content-Type", "application/json")
+		r.Header.Set("Origin", origin)
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		if w.Code != want {
+			t.Fatalf("got %d, want %d", w.Code, want)
+		}
+	}
+	send(siteOrigin, 403)
+	b.Project = "sample-store"
+	b.Events[0].Name = "checkout_started"
+	b.Events[0].Props = nil
+	send(siteOrigin, 400)
+	b.Channel, b.Version, b.InstallationID = "web", "", ""
+	send(other, 403)
+	b.Events[0].Props = map[string]string{"text": "private"}
+	send(siteOrigin, 400)
+	b.Events[0].Props = nil
+	send(siteOrigin, 200)
+}

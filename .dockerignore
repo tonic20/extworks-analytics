@@ -1,0 +1,12 @@
+*
+!go.mod
+!go.sum
+!cmd/
+!contracts/
+!db/migrations/
+!internal/
+!web/
+web/dist/
+web/dashboard/demo/
+web/node_modules/
+**/.env*
