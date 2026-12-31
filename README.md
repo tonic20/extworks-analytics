@@ -1,5 +1,7 @@
 # Extworks Analytics
 
+Built by [Anton Kopylov](https://www.kopylov.net/)
+
 Self-hosted product analytics for browser extensions and websites. Track the steps people take, see where a task fails and measure how often they come back to do it again.
 
 [Try the demo](#try-the-demo) · [Run locally](#run-locally) · [Connect a project](docs/sdk.md) · [Deploy](docs/production.md) · [MIT license](LICENSE)
