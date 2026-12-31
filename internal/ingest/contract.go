@@ -10,6 +10,7 @@ import (
 )
 
 type Batch struct {
+	Unlinked       bool    `json:"unlinked,omitempty"`
 	Project        string  `json:"project"`
 	Channel        string  `json:"channel"`
 	Browser        string  `json:"browser"`
@@ -37,6 +38,9 @@ func (b Batch) Validate(now time.Time, project contracts.Settings) error {
 	if project.ID != b.Project || !project.Has(b.Channel) || len(b.Events) == 0 || len(b.Events) > 50 {
 		return errInvalid
 	}
+	if b.Unlinked && (b.Channel != "extension" || b.InstallationID != "") {
+		return errInvalid
+	}
 	switch b.Browser {
 	case "chrome", "firefox", "edge", "safari", "other":
 	default:
@@ -48,7 +52,7 @@ func (b Batch) Validate(now time.Time, project contracts.Settings) error {
 			return errInvalid
 		}
 	case "extension":
-		if !uuid4.MatchString(b.InstallationID) || !release.MatchString(b.Version) {
+		if !release.MatchString(b.Version) || (!b.Unlinked && !uuid4.MatchString(b.InstallationID)) {
 			return errInvalid
 		}
 	case "web":

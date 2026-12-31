@@ -33,13 +33,19 @@ func TestValidate(t *testing.T) {
 	web.Channel = "web"
 	web.Version = ""
 	web.InstallationID = ""
-	for _, b := range []Batch{sample(), editor(), web} {
+	unlinked := sample()
+	unlinked.Unlinked = true
+	unlinked.InstallationID = ""
+	for _, b := range []Batch{sample(), editor(), web, unlinked} {
 		if err := b.Validate(time.Now(), testdb.Projects[b.Project]); err != nil {
 			t.Fatal(err)
 		}
 	}
 	for name, change := range map[string]func(*Batch){
-		"empty": func(b *Batch) { b.Events = nil },
+		"unlinked with ID":         func(b *Batch) { b.Unlinked = true },
+		"unlinked without version": func(b *Batch) { *b = unlinked; b.Version = "" },
+		"unlinked web flag":        func(b *Batch) { *b = web; b.Unlinked = true },
+		"empty":                    func(b *Batch) { b.Events = nil },
 		"too many": func(b *Batch) {
 			for len(b.Events) < 51 {
 				b.Events = append(b.Events, b.Events[0])
