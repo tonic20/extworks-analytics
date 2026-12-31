@@ -51,6 +51,9 @@ var value = regexp.MustCompile("^[a-z0-9][a-z0-9_-]{0,62}$")
 
 func (p Settings) Has(channel string) bool { return slices.Contains(p.Channels, channel) }
 
+// Firefox assigns a different extension origin to each installation.
+const FirefoxExtensionOrigins = "moz-extension://*"
+
 func exactOrigin(origin string) bool {
 	u, err := url.Parse(origin)
 	if err != nil || len(origin) > 300 || u.Hostname() == "" || strings.ContainsAny(origin, "* ,") || origin != u.Scheme+"://"+u.Host {
@@ -105,8 +108,11 @@ func (p Settings) Validate() error {
 		return errors.New("too many origins")
 	}
 	for _, origin := range p.Origins {
+		if origin == FirefoxExtensionOrigins && p.Has("extension") {
+			continue
+		}
 		if !exactOrigin(origin) {
-			return errors.New("use exact HTTPS origins without a path, wildcard or trailing slash")
+			return errors.New("use exact origins or moz-extension://* with the extension channel")
 		}
 	}
 	if len(p.Steps) < 2 || len(p.Steps) > 16 || len(p.Events) > 128 {

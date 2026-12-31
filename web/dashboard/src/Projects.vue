@@ -213,8 +213,8 @@ function dashboard() {
                 placeholder="https://example.org"
               ></textarea
               ><small
-                >One exact origin per line. Include the scheme and omit the path. Web requests need an
-                allowed origin.</small
+                >One exact origin per line, including the scheme and no path. For Firefox extensions,
+                enable the extension channel and add moz-extension://*.</small
               ></label
             >
             <label

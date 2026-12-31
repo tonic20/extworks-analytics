@@ -10,6 +10,7 @@ import (
 
 	"github.com/labstack/echo/v5"
 	"github.com/labstack/echo/v5/middleware"
+	"github.com/tonic20/extworks-analytics/contracts"
 )
 
 type Options struct {
@@ -23,6 +24,11 @@ func authorized(r *http.Request, hash []byte) bool {
 	return ok && subtle.ConstantTimeCompare(digest[:], hash) == 1
 }
 
+func firefoxOrigin(origin string) bool {
+	id, ok := strings.CutPrefix(origin, "moz-extension://")
+	return ok && uuid4.MatchString(id)
+}
+
 // Echo owns preflight responses and headers. The POST handler additionally
 // checks that the origin belongs to the project selected by the write key.
 func (s Store) cors() echo.MiddlewareFunc {
@@ -30,13 +36,17 @@ func (s Store) cors() echo.MiddlewareFunc {
 		Skipper:      func(c *echo.Context) bool { return c.Request().URL.Path != "/v1/events" },
 		AllowMethods: []string{http.MethodPost}, AllowHeaders: []string{echo.HeaderContentType},
 		UnsafeAllowOriginFunc: func(c *echo.Context, origin string) (string, bool, error) {
-			if origin == "null" || len(c.Request().Header.Values("Origin")) != 1 {
+			if origin == "null" || origin == contracts.FirefoxExtensionOrigins || len(c.Request().Header.Values("Origin")) != 1 {
 				return "", false, echo.NewHTTPError(403, "Origin not allowed")
 			}
 			ctx, cancel := context.WithTimeout(c.Request().Context(), time.Second)
 			defer cancel()
 			var ok bool
-			err := s.Pool.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM projects WHERE public_key IS NOT NULL AND settings->>'enabled'='true' AND settings->'origins' ? $1)`, origin).Scan(&ok)
+			origins := []string{origin}
+			if firefoxOrigin(origin) {
+				origins = append(origins, contracts.FirefoxExtensionOrigins)
+			}
+			err := s.Pool.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM projects WHERE public_key IS NOT NULL AND settings->>'enabled'='true' AND settings->'origins' ?| $1::text[])`, origins).Scan(&ok)
 			if err != nil {
 				return "", false, echo.NewHTTPError(503, "Unavailable")
 			}

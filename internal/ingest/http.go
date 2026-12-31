@@ -26,6 +26,17 @@ func (s Store) Ready(ctx context.Context) error {
 	return err
 }
 
+func (b Batch) acceptsOrigin(origin string, p contracts.Settings) bool {
+	if origin == "" {
+		return b.Channel != "web"
+	}
+	if slices.Contains(p.Origins, origin) {
+		return origin != contracts.FirefoxExtensionOrigins
+	}
+	return firefoxOrigin(origin) && p.Has("extension") && slices.Contains(p.Origins, contracts.FirefoxExtensionOrigins) &&
+		b.Browser == "firefox" && b.Version != "" && (b.Channel == "extension" || b.Channel == "event")
+}
+
 func Handler(s Store) http.Handler {
 	return Controlled(s, Options{})
 }
@@ -81,7 +92,7 @@ func Controlled(s Store, options Options) http.Handler {
 		if !p.Enabled {
 			return c.NoContent(403)
 		}
-		if origin := r.Header.Get("Origin"); public && (origin != "" || b.Channel == "web") && !slices.Contains(p.Origins, origin) {
+		if public && !b.acceptsOrigin(r.Header.Get("Origin"), p.Settings) {
 			return c.NoContent(403)
 		}
 		b.Project = p.ID

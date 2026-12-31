@@ -77,6 +77,53 @@ func TestProducerControls(t *testing.T) {
 	}
 }
 
+func TestFirefoxInstallationOrigins(t *testing.T) {
+	s := testStore(t)
+	h := Handler(s)
+	const origin = "moz-extension://5695bfc1-2831-455e-8846-a11a84d71938"
+	b := sample()
+	check := func(method, from string, want int) {
+		t.Helper()
+		data, _ := json.Marshal(b)
+		r := httptest.NewRequest(method, "/v1/events", strings.NewReader(string(data)))
+		r.Header.Set("Content-Type", "application/json")
+		r.Header.Set("Origin", from)
+		r.Header.Set("Access-Control-Request-Method", "POST")
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		if w.Code != want || (want < 300 && w.Header().Get("Access-Control-Allow-Origin") != from) {
+			t.Fatalf("%s %s: got %d, want %d", method, from, w.Code, want)
+		}
+	}
+	check("OPTIONS", origin, 403)
+	p := testdb.Projects["sample-board"]
+	p.Origins = []string{"https://site.test", "moz-extension://*"}
+	if err := p.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Pool.Exec(t.Context(), "UPDATE projects SET settings=$1 WHERE id='sample-board'", p); err != nil {
+		t.Fatal(err)
+	}
+	for _, invalid := range []string{"moz-extension://*", "moz-extension://example.org", origin + ".example.org", origin + "/", "https://other.test"} {
+		check("OPTIONS", invalid, 403)
+	}
+	check("OPTIONS", origin, 204)
+	b.Project = "sample-editor"
+	check("POST", origin, 403)
+	b = sample()
+	b.Browser = "chrome"
+	check("POST", origin, 403)
+	b = sample()
+	b.Channel, b.Version, b.InstallationID = "web", "", ""
+	check("POST", origin, 403)
+	b.Channel, b.Events[0].FlowID, b.Events[0].Seq = "event", "", 0
+	check("POST", origin, 403)
+	b.Version = "1.0"
+	check("POST", origin, 200)
+	b = sample()
+	check("POST", origin, 200)
+}
+
 func TestWebProducer(t *testing.T) {
 	const siteOrigin = "https://store.test"
 	const other = "https://example.test"

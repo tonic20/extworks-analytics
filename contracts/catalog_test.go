@@ -21,6 +21,8 @@ func TestSettings(t *testing.T) {
 		"unknown channel":   func(p *Settings) { p.Channels = []string{"other"} },
 		"wrong scope":       func(p *Settings) { p.Channels = []string{"extension"}; p.WebRetention = true },
 		"wildcard":          func(p *Settings) { p.Origins = []string{"https://*.example.org"} },
+		"firefox web":       func(p *Settings) { p.Origins = []string{FirefoxExtensionOrigins} },
+		"chrome wildcard":   func(p *Settings) { p.Channels = []string{"extension"}; p.Origins = []string{"chrome-extension://*"} },
 		"credentials":       func(p *Settings) { p.Origins = []string{"https://me@app.example.org"} },
 		"insecure":          func(p *Settings) { p.Origins = []string{"http://app.example.org"} },
 		"path":              func(p *Settings) { p.Origins = []string{"https://app.example.org/path"} },

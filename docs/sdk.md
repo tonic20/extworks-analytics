@@ -8,6 +8,10 @@ Sign in as the owner. A new installation opens the **Projects** page automatical
 4. Save, expand **SDK configuration** and copy the JSON into the client project. For websites, pass the JSON and collector URL to [`createWebAnalytics`](../sdk/README.md#websites). Refresh the configuration when origins, retention or event rules change. Install the [tagged SDK](https://github.com/tonic20/extworks-analytics-sdk) and bundle it with the client. Commit the npm lockfile.
 5. In staging, test a success, an early cancellation and a failure before the first response. Check the receipts and select **Today** in the dashboard. Expect three attempts and one goal. Use separate projects for production and test traffic.
 
+## Browser extension origins
+
+For Chrome, register the exact store origin, such as `chrome-extension://abcdefghijklmnopabcdefghijklmnop`. Firefox assigns a random UUID to each installation. Projects with the extension channel can explicitly add `moz-extension://*` to accept those origins. This setting covers Firefox extension batches and versioned event-only batches. It does not grant access to web clients. The collector echoes the exact UUID origin for CORS and checks the project again on POST. Any Firefox add-on can have such an origin, so this is not proof of the sender's identity.
+
 ## Project icons
 
 The dashboard uses the optional **Project website** setting or the first public HTTPS origin. For extensions, enter the public product website even if collection is paused. Website settings never change the list of allowed event origins.
