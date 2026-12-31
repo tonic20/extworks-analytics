@@ -33,6 +33,8 @@ type Settings struct {
 	Stop         string              `json:"stop"`
 	Dimension    string              `json:"dimension,omitempty"`
 	Events       map[string]Property `json:"events"`
+	// A missing selection uses all additional events. An empty selection hides the card.
+	FeatureEvents []string `json:"featureEvents,omitzero"`
 }
 
 type Project struct {
@@ -125,6 +127,13 @@ func (p Settings) Validate() error {
 	}
 	if p.Dimension != "" && p.Events[p.Dimension].Key == "" {
 		return errors.New("the breakdown event needs a property")
+	}
+	features := map[string]bool{}
+	for _, name := range p.FeatureEvents {
+		if _, ok := p.Events[name]; !ok || features[name] {
+			return errors.New("feature usage requires distinct registered events")
+		}
+		features[name] = true
 	}
 	for name, rule := range p.Events {
 		if !token.MatchString(name) || name == "constructor" {

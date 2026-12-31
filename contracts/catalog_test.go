@@ -29,6 +29,8 @@ func TestSettings(t *testing.T) {
 		"duplicate":         func(p *Settings) { p.Error = "load" },
 		"undefined":         func(p *Settings) { p.Stop = "stop" },
 		"unknown dimension": func(p *Settings) { p.Dimension = "save" },
+		"unknown feature":   func(p *Settings) { p.FeatureEvents = []string{"unknown"} },
+		"duplicate feature": func(p *Settings) { p.FeatureEvents = []string{"save", "save"} },
 		"reserved":          func(p *Settings) { p.Events["constructor"] = Property{} },
 		"missing source":    func(p *Settings) { p.Events["save"] = Property{Source: "full"} },
 		"free text":         func(p *Settings) { p.Events["save"] = Property{Key: "text"} },

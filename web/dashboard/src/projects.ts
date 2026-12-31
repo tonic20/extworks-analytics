@@ -11,10 +11,14 @@ export type Project = {
   error: string
   stop: string
   dimension?: string
+  featureEvents?: string[]
   events: Record<string, Rule>
   publicKey: string
   hasSecret: boolean
   revision: number
+}
+export function isAdditional(project: Pick<Project, 'steps' | 'error' | 'stop'>, key: string) {
+  return !project.steps.includes(key) && project.error !== key && project.stop !== key
 }
 export function blank(): Project {
   return {

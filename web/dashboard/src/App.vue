@@ -50,7 +50,7 @@ import Stats from './Stats.vue'
 import Retention from './Retention.vue'
 import { retention } from './retention'
 import LogoutForm from './LogoutForm.vue'
-import { title, type Project } from './projects'
+import { isAdditional, title, type Project } from './projects'
 import { Settings2 } from '@lucide/vue'
 const props = defineProps<{ catalog: Project[] }>()
 const config = computed(() => props.catalog.find((p) => p.id === read('project')) ?? props.catalog[0])
@@ -275,7 +275,7 @@ const eventRows = computed(() =>
 )
 const usage = computed(() =>
   allEvents.value.filter(
-    (e) => ![...config.value.steps, config.value.error, config.value.stop].includes(e.key),
+    (e) => config.value.featureEvents?.includes(e.key) ?? isAdditional(config.value, e.key),
   ),
 )
 function eligible(key: string) {
@@ -745,7 +745,7 @@ function download() {
               </button>
             </section>
           </div>
-          <section v-if="page === 'overview'" class="card">
+          <section v-if="page === 'overview' && config.featureEvents?.length !== 0" class="card">
             <div class="between">
               <h2>Feature usage</h2>
               <button class="link" @click="move({}, 'events')">All events <ArrowUpRight /></button>
@@ -765,7 +765,7 @@ function download() {
               ><em>{{ percent(e.reach, eligible(e.key)) }}</em
               ><ChevronRight />
             </button>
-            <p v-if="!usage.length" class="muted">No feature events.</p>
+            <p v-if="!usage.length" class="muted">No feature events match this period and filters.</p>
           </section>
           <template v-if="page === 'events'">
             <section class="card chart">

@@ -111,6 +111,7 @@ try {
   )
   const check = await poll
   assert.match(check.url(), /days=1&includeToday=1/)
+  const flow = randomUUID()
   const receipt = await page.request.post(process.argv[2] + '/v1/events', {
     headers: { Origin: 'https://site.test' },
     data: {
@@ -120,9 +121,16 @@ try {
       events: [
         {
           event_id: randomUUID(),
-          flow_id: randomUUID(),
+          flow_id: flow,
           seq: 1,
           name: 'task_opened',
+          occurred_at: new Date().toISOString(),
+        },
+        {
+          event_id: randomUUID(),
+          flow_id: flow,
+          seq: 2,
+          name: 'reminder_enabled',
           occurred_at: new Date().toISOString(),
         },
       ],
@@ -131,6 +139,52 @@ try {
   assert.equal(receipt.status(), 200)
   await page.locator('.big').first().filter({ hasText: /^2$/ }).waitFor({ timeout: 9000 })
   await text('1 pending')
+  const usage = page
+    .locator('section.card')
+    .filter({ has: page.getByRole('heading', { name: 'Feature usage' }) })
+  const features = usage.locator('.listrow span')
+  assert.deepEqual(await features.allTextContents(), ['Reminder enabled'])
+  const manual = page.getByLabel('Choose events manually')
+  const saveSettings = async () => {
+    const refreshed = page.waitForResponse(
+      (r) => r.url().endsWith('/api/projects') && r.request().method() === 'GET',
+    )
+    await click('Save settings')
+    await refreshed
+    await page.reload()
+    await manual.waitFor()
+  }
+  await click('Manage projects')
+  await manual.check()
+  const reminder = page.getByRole('checkbox', { name: 'reminder_enabled' })
+  assert.ok(await reminder.isChecked())
+  await reminder.uncheck()
+  const edited = page.getByRole('checkbox', { name: 'task_edited' })
+  await edited.check()
+  await saveSettings()
+  assert.ok(await edited.isChecked())
+  assert.ok(!(await reminder.isChecked()))
+  await click('View reports')
+  await usage.waitFor()
+  assert.deepEqual(await features.allTextContents(), ['Task edited'])
+  await click('All events')
+  await page
+    .locator('tbody code')
+    .filter({ hasText: /^reminder_enabled$/ })
+    .waitFor()
+  await click('Manage projects')
+  await click('Clear all')
+  await saveSettings()
+  assert.ok(await manual.isChecked())
+  await click('View reports')
+  await page.locator('.summary-metrics').waitFor()
+  assert.equal(await usage.count(), 0)
+  await click('Manage projects')
+  await manual.uncheck()
+  await saveSettings()
+  await click('View reports')
+  await usage.waitFor()
+  assert.deepEqual(await features.allTextContents(), ['Reminder enabled'])
   await page.locator('.project').click()
   await click('Sample Store')
   await text('Order placed')
@@ -155,8 +209,14 @@ try {
   await page.getByLabel('Project website').fill('https://brand.test')
   await page.getByLabel('Allowed origins').fill('https://service.test')
   await page.getByLabel('Funnel steps').fill('started\ncompleted')
+  const extra = page.getByLabel('Additional events')
+  await extra.fill('export_requested\nexport_completed')
+  await manual.check()
+  await extra.fill('export_completed\nexport_failed')
   await click('Create project')
   await text('Project keys')
+  assert.ok(await page.getByLabel('export_completed').isChecked())
+  assert.ok(!(await page.getByLabel('export_failed').isChecked()))
   assert.equal(await page.getByLabel('Project website').inputValue(), 'https://brand.test')
   assert.equal(await page.getByLabel('Allowed origins').inputValue(), 'https://service.test')
   const publicKey = page.locator('.fields > code').first()
@@ -167,6 +227,7 @@ try {
   assert.equal(config.projectId, 'test-service')
   assert.deepEqual(config.origins, ['https://service.test'])
   assert.equal(config.webRetention, false)
+  assert.ok(!('featureEvents' in config))
   page.on('dialog', (d) => d.accept())
   await click('Rotate public key')
   await page.getByText(original, { exact: true }).waitFor({ state: 'hidden' })

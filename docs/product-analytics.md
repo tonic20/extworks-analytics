@@ -31,6 +31,12 @@ Give each explicit retry a new flow. Automatic retries and reconnects continue t
 
 Filters apply to the selected project. Ranges include the current UTC day by default. Select **Today** to isolate it. Visible live reports check for changes every five seconds. Choose **Use complete days** to end a multi-day range on yesterday and enable comparisons when a baseline exists. A flow starts on its first start event and has a 30-minute completion window. Event sequence resolves delivery order. The first terminal outcome wins. Feature events within the window still count after success. An explicit stop is short, an unfinished attempt is pending until timeout and then unknown. Repeated events increase counts but reach counts each eligible attempt once.
 
+### Feature usage
+
+By default, Overview shows all additional events recorded in the filtered attempts. It excludes funnel steps, the error event and the stop event. Each row shows the number and percentage of eligible attempts that included the event at least once.
+
+To customize the card, open **Manage projects**, select the project and enable **Choose events manually** under **Feature usage**. Select any registered events, including funnel steps, and save the settings. New events stay off the card until you select them. Use **Clear all** and save to hide the card, or turn off manual selection to restore the default. These settings affect only Overview. Collection and the Events report stay unchanged.
+
 ## Identity and activity
 
 A random UUID identifies a browser profile or extension installation within one project. It is pseudonymous. Clearing storage or resetting the ID starts a new history. Different devices remain separate. Do not send names, account identifiers, URLs, text, files or other user content.

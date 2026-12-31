@@ -4,7 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { ArrowLeft, Plus, KeyRound, Settings2, Copy } from '@lucide/vue'
 import ProjectIcon from './ProjectIcon.vue'
 import LogoutForm from './LogoutForm.vue'
-import { api, blank, type Project, type Rule } from './projects'
+import { api, blank, isAdditional, type Project, type Rule } from './projects'
 const props = defineProps<{ projects: Project[] }>()
 const emit = defineEmits<{ refresh: [] }>()
 const route = useRoute(),
@@ -26,7 +26,7 @@ function edit(p: Project) {
   origins.value = (p.origins || []).join('\n')
   steps.value = p.steps.join('\n')
   extra.value = Object.keys(p.events)
-    .filter((k) => ![...p.steps, p.error, p.stop].includes(k))
+    .filter((k) => isAdditional(p, k))
     .join('\n')
   const advanced = Object.entries(p.events).filter(([, v]) => Object.keys(v).length)
   rules.value = advanced.length ? JSON.stringify(Object.fromEntries(advanced), null, 2) : ''
@@ -41,27 +41,43 @@ watch(
   { immediate: true },
 )
 const split = (s: string) => s.split(/[\s,]+/).filter(Boolean)
+const stepsList = computed(() => split(steps.value))
+const names = computed(() => [
+  ...new Set(
+    [...split(extra.value), ...stepsList.value, form.value.error, form.value.stop].filter(Boolean),
+  ),
+])
+const manualFeatures = computed({
+  get: () => form.value.featureEvents !== undefined,
+  set(manual: boolean) {
+    const { error, stop } = form.value
+    form.value.featureEvents = manual
+      ? names.value.filter((key) => isAdditional({ steps: stepsList.value, error, stop }, key))
+      : undefined
+  },
+})
 async function save() {
   error.value = message.value = secret.value = ''
   busy.value = true
   try {
     const p = form.value
     const parsed: Record<string, Rule> = JSON.parse(rules.value || '{}')
-    const stepsList = split(steps.value)
-    const names = [...stepsList, ...split(extra.value), p.error, p.stop].filter(Boolean)
     if (
       !parsed ||
       Array.isArray(parsed) ||
       typeof parsed !== 'object' ||
-      Object.keys(parsed).some((k) => !names.includes(k))
+      Object.keys(parsed).some((k) => !names.value.includes(k))
     )
       throw Error('Rules must refer to events in this project.')
-    const events = Object.fromEntries(names.map((k) => [k, Object.hasOwn(parsed, k) ? parsed[k] : {}]))
+    const events = Object.fromEntries(
+      names.value.map((k) => [k, Object.hasOwn(parsed, k) ? parsed[k] : {}]),
+    )
     const data = {
       ...p,
       webRetention: p.channels.includes('web') && p.webRetention,
       origins: split(origins.value),
-      steps: stepsList,
+      steps: stepsList.value,
+      featureEvents: p.featureEvents?.filter((key) => Object.hasOwn(events, key)),
       events,
     }
     await api('', data)
@@ -224,6 +240,34 @@ function dashboard() {
                 placeholder="Optional feature events"
               ></textarea>
             </label>
+            <fieldset class="features">
+              <legend>Feature usage</legend>
+              <label class="row">
+                <input type="checkbox" v-model="manualFeatures" />Choose events manually
+              </label>
+              <small v-if="!manualFeatures">Overview shows all additional events by default.</small>
+              <template v-else>
+                <small
+                  >Overview shows selected events with activity in the current report. Clear all to hide
+                  this section. Your choices only affect Overview.</small
+                >
+                <div v-if="names.length" class="feature-options">
+                  <label v-for="name in names" :key="name" class="row">
+                    <input type="checkbox" v-model="form.featureEvents" :value="name" />
+                    {{ name }}
+                  </label>
+                </div>
+                <small v-else>Enter event names above to choose from them.</small>
+                <button
+                  v-if="form.featureEvents?.length"
+                  type="button"
+                  class="link"
+                  @click="form.featureEvents = []"
+                >
+                  Clear all
+                </button>
+              </template>
+            </fieldset>
             <details>
               <summary>Event properties and breakdown</summary>
               <label
@@ -361,6 +405,33 @@ label:not(.row) {
 }
 label.row {
   gap: 7px;
+}
+.features {
+  display: grid;
+  min-width: 0;
+  margin: 0;
+  padding: 14px;
+  gap: 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.features legend {
+  font-weight: 600;
+}
+.feature-options {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  gap: 8px;
+  max-height: 320px;
+  overflow: auto;
+  padding: 5px;
+  overflow-wrap: anywhere;
+}
+.features input {
+  flex-shrink: 0;
+}
+.features button {
+  justify-self: start;
 }
 small {
   font-size: 13px;
