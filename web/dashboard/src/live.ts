@@ -4,8 +4,14 @@ import { setEnd, type Flow, type summary, type daily, type group, type events } 
 import type { RetentionReport } from './retention'
 
 export const live = import.meta.env.MODE === 'production'
+export type EventOnly = {
+  name: string
+  count: number
+  daily: Record<number, number>
+  breakdown: { browser: string; version: string; count: number }[]
+}
 type Report = {
-  anonymous?: { name: string; browser: string; version: string; count: number }[]
+  anonymous?: EventOnly[]
   end: number
   available: string[] | null
   since: string
@@ -19,7 +25,7 @@ type Report = {
   losses: ReturnType<typeof group>
   choices: ReturnType<typeof group>
   stages: { n: number; last: number }[]
-  events: (ReturnType<typeof events>[number] & { daily: number[] })[]
+  events: ReturnType<typeof events>
   eligible: Record<string, number>
   total: number
   rows: Flow[]

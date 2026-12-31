@@ -66,9 +66,18 @@ func (r *Reader) Query(ctx context.Context, pool *pgxpool.Pool, key string, p co
 		return Report{}, err
 	}
 	if key == "events" && q.Get("input") == "" && q.Get("channel") == "" {
-		rows, err := pool.Query(ctx, `SELECT name,browser,version,count(*) FROM anonymous_events
+		rows, err := pool.Query(ctx, `WITH counts AS (
+ SELECT name,browser,version, (occurred_at AT TIME ZONE 'UTC')::date -
+   ($2::timestamptz AT TIME ZONE 'UTC')::date AS day, count(*) AS n FROM anonymous_events
  WHERE project=$1 AND occurred_at >= $2 AND occurred_at < $3 AND ($4='' OR lower(browser)=lower($4)) AND ($5='' OR version=$5)
- GROUP BY name,browser,version ORDER BY count(*) DESC,name,browser,version LIMIT 100`, p.ID, end.AddDate(0, 0, -span), end, q.Get("browser"), q.Get("version"))
+ GROUP BY GROUPING SETS ((name,day),(name,browser,version))),
+ breakdown AS (
+ SELECT name,browser,version,n FROM counts WHERE day IS NULL
+ ORDER BY n DESC,name,browser,version LIMIT 100)
+ SELECT name,sum(n)::bigint AS total,jsonb_object_agg(day,n),
+   (SELECT coalesce(jsonb_agg(jsonb_build_object('browser',browser,'version',version,'count',n)
+     ORDER BY n DESC,browser,version),'[]') FROM breakdown b WHERE b.name=c.name)
+ FROM counts c WHERE day IS NOT NULL GROUP BY name ORDER BY total DESC,name`, p.ID, end.AddDate(0, 0, -span), end, q.Get("browser"), q.Get("version"))
 		if err != nil {
 			return Report{}, err
 		}

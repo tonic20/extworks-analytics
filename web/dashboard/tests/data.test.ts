@@ -37,7 +37,11 @@ for (const project of [0, 1]) {
   })
   if (project)
     test('Repeated selections increase count and leave reach unchanged', () => {
-      const r = events(data).find((x) => x.key === 'theme_selected')!
+      const r = events(data, 180).find((x) => x.key === 'theme_selected')!
+      assert.equal(
+        r.daily.reduce((sum, n) => sum + n, 0),
+        r.count,
+      )
       assert.ok(r.count > r.reach)
       assert.equal(r.reach, data.filter((f) => !!f.choice).length)
     })

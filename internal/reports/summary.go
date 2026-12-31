@@ -61,7 +61,12 @@ type Stage struct {
 	Last int `json:"last"`
 }
 type AnonymousCount struct {
-	Name    string `json:"name"`
+	Name      string        `json:"name"`
+	Count     int64         `json:"count"`
+	Daily     map[int]int64 `json:"daily"`
+	Breakdown []SourceCount `json:"breakdown"`
+}
+type SourceCount struct {
 	Browser string `json:"browser"`
 	Version string `json:"version"`
 	Count   int64  `json:"count"`

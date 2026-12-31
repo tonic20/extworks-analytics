@@ -36,7 +36,9 @@ func TestLive(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := pool.Exec(ctx, `INSERT INTO anonymous_events VALUES('sample-board',gen_random_uuid(),'firefox','8.1.9',$1,'reminder_enabled','{}')`, start); err != nil {
+	if _, err := pool.Exec(ctx, `INSERT INTO anonymous_events VALUES
+ ('sample-board',gen_random_uuid(),'firefox','8.1.9',$1,'reminder_enabled','{}'),
+ ('sample-board',gen_random_uuid(),'chrome','8.1.7',$1,'reminder_enabled','{}')`, start); err != nil {
 		t.Fatal(err)
 	}
 	_, err = pool.Exec(ctx, `WITH checkout AS (

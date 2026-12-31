@@ -36,6 +36,8 @@ func TestReportCache(t *testing.T) {
 	}
 	if got := read("events"); len(got.Anonymous) != 1 || reader.latest.Load() != first {
 		t.Fatal("expected fresh anonymous counts on a shared aggregate")
+	} else if days := got.Anonymous[0].Daily; len(days) != 1 || days[6] != 1 {
+		t.Fatalf("unexpected daily event counts: %v", days)
 	}
 	if got := read("versions"); len(got.Anonymous) != 0 {
 		t.Fatal("anonymous rows leaked into another report")
@@ -81,6 +83,44 @@ func TestReportCache(t *testing.T) {
 	for _, got := range results {
 		if got.Activity == nil || got.Activity != results[0].Activity {
 			t.Fatal("duplicate refresh")
+		}
+	}
+}
+
+func TestEventOnlyTotals(t *testing.T) {
+	ctx, pool := t.Context(), testdb.Pool(t)
+	if err := migrations.Up(ctx, pool); err != nil {
+		t.Fatal(err)
+	}
+	testdb.Seed(t, pool)
+	var reader Reader
+	p := contracts.Project{Settings: testdb.Projects["sample-board"]}
+	now := time.Now().UTC().Truncate(Day)
+	if _, err := pool.Exec(ctx, `INSERT INTO anonymous_events
+ SELECT 'sample-board',gen_random_uuid(),'chrome',i::text,$1::timestamptz,'task_saved','{}'::jsonb
+ FROM generate_series(1,101) i UNION ALL
+ SELECT 'sample-board',gen_random_uuid(),'firefox','1',$2::timestamptz,'task_saved','{}'`, now.Add(-Day), now.Add(-7*Day)); err != nil {
+		t.Fatal(err)
+	}
+	read := func(q url.Values) []AnonymousCount {
+		t.Helper()
+		report, err := reader.Query(ctx, pool, "events", p, 7, q, now)
+		if err != nil || report.Now.N != 0 || len(report.Events) != 0 {
+			t.Fatalf("unexpected attempt data or error: %v, %v", report.Now, err)
+		}
+		return report.Anonymous
+	}
+	rows := read(nil)
+	if len(rows) != 1 || rows[0].Count != 102 || rows[0].Daily[0] != 1 || rows[0].Daily[6] != 101 || len(rows[0].Breakdown) != 100 {
+		t.Fatalf("unexpected event totals: %+v", rows)
+	}
+	rows = read(url.Values{"browser": {"Firefox"}, "version": {"1"}})
+	if len(rows) != 1 || rows[0].Count != 1 || rows[0].Breakdown[0].Browser != "firefox" {
+		t.Fatalf("unexpected filtered totals: %+v", rows)
+	}
+	for _, key := range []string{"channel", "input"} {
+		if len(read(url.Values{key: {"Web"}})) != 0 {
+			t.Fatalf("unexpected event-only data under %s filter", key)
 		}
 	}
 }

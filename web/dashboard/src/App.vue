@@ -20,7 +20,6 @@ import {
   Check,
   X,
   Menu,
-  Search,
   ArrowRight,
   Route,
   ArrowLeft,
@@ -47,6 +46,7 @@ import { live, useReport } from './live'
 import ProjectIcon from './ProjectIcon.vue'
 import { Trend } from './chart'
 import Stats from './Stats.vue'
+import EventReport from './EventReport.vue'
 import Retention from './Retention.vue'
 import { retention } from './retention'
 import LogoutForm from './LogoutForm.vue'
@@ -144,17 +144,16 @@ function choose(i: number) {
     },
   })
 }
-const search = ref('')
 watch(
   () => route.fullPath,
   (_next, old) => {
+    if (page.value === 'events' && old.startsWith('/events')) return
     if (!read('flow') && !old.includes('flow=')) window.scrollTo(0, 0)
   },
 )
 watch(
   [project, page],
   () => {
-    search.value = ''
     document.title = current.value.label + ' · ' + projectName.value + ' · Extworks'
   },
   { immediate: true },
@@ -183,7 +182,15 @@ const fields = computed((): Record<keyof Filters, string[]> => ({
       ? ['Chrome', 'Edge']
       : ['Chrome', 'Firefox', 'Edge'],
   version: live
-    ? [...new Set([...(report.value?.available || []), read('version')].filter(Boolean))]
+    ? [
+        ...new Set(
+          [
+            ...(report.value?.available || []),
+            ...(report.value?.anonymous ?? []).flatMap((e) => e.breakdown.map((b) => b.version)),
+            read('version'),
+          ].filter(Boolean),
+        ),
+      ]
     : [...versions[project.value]].reverse(),
   input: (sourceRule.value.values || []).map((v) => v.charAt(0).toUpperCase() + v.slice(1)),
 }))
@@ -267,12 +274,7 @@ const losses = computed(
       'reason',
     ),
 )
-const allEvents = computed(() => report.value?.events ?? events(data.value))
-const eventRows = computed(() =>
-  allEvents.value.filter((e) =>
-    (title(e.key) + e.key).toLowerCase().includes(search.value.trim().toLowerCase()),
-  ),
-)
+const allEvents = computed(() => report.value?.events ?? events(data.value, span.value))
 const usage = computed(() =>
   allEvents.value.filter(
     (e) => config.value.featureEvents?.includes(e.key) ?? isAdditional(config.value, e.key),
@@ -285,15 +287,6 @@ function eligible(key: string) {
         data.value.filter((f) => f.input === title(source)).length)
     : now.value.n
 }
-const eventKey = computed(
-  () => allEvents.value.find((e) => e.key === read('focus'))?.key || allEvents.value[0]?.key || '',
-)
-const eventTrend = computed(() => {
-  const k = eventKey.value
-  const counts = report.value?.events.find((row) => row.key === k)?.daily ?? Array(span.value).fill(0)
-  for (const f of data.value) for (const e of f.events) if (e === k) counts[f.day + span.value - 1]++
-  return [{ name: title(k), color: colors[0], values: counts }]
-})
 const releases = computed(
   () =>
     report.value?.releases ??
@@ -397,7 +390,6 @@ function filterRelease(v: string) {
 function dayDetail(i: number) {
   drill({
     day: i,
-    ...(page.value === 'events' ? { event: eventKey.value } : {}),
     ...(page.value === 'versions' ? { channel: 'Extension' } : {}),
   })
 }
@@ -552,7 +544,7 @@ function download() {
         <p v-if="live && report" class="muted small">
           <strong v-if="includeToday">{{ failure || 'Live · Today so far' }}</strong>
           <strong v-else>Complete days</strong> · UTC ·
-          {{ report.since ? 'First available event ' + report.since : 'No attempt events received' }} ·
+          {{ report.since ? 'First attempt event ' + report.since : 'No attempt events received' }} ·
           {{ report.now.pending }} pending
           <span v-if="report.since && report.since > stamp(1 - span)"> · Partial period</span>
           <span v-if="!includeToday && !report.previous"> · No baseline</span>
@@ -563,33 +555,6 @@ function download() {
             </button>
           </template>
         </p>
-        <section v-if="report?.anonymous?.length" class="card">
-          <h2>Event-only sources</h2>
-          <p class="muted small">Top 100 groups by volume. Excluded from attempts and retention.</p>
-          <div class="scroll">
-            <table>
-              <thead>
-                <tr>
-                  <th>Event</th>
-                  <th>Browser</th>
-                  <th>Version</th>
-                  <th>Count</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr
-                  v-for="row in report.anonymous"
-                  :key="[row.name, row.browser, row.version].join('/')"
-                >
-                  <td>{{ row.name }}</td>
-                  <td>{{ row.browser }}</td>
-                  <td>{{ row.version || '—' }}</td>
-                  <td>{{ number(row.count) }}</td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-        </section>
         <section v-if="live && !report" class="card empty" role="status">
           {{ failure || 'Loading report…' }}
           <button v-if="failure" class="link" @click="retry++">Retry</button>
@@ -614,6 +579,25 @@ function download() {
             "
           />
         </template>
+        <EventReport
+          v-else-if="page === 'events' && (allEvents.length || report?.anonymous?.length)"
+          :events="allEvents"
+          :anonymous="report?.anonymous ?? []"
+          :days="history.map((d) => d.day)"
+          :focus="read('focus')"
+          :dark="dark"
+          :colors="colors"
+          :config="config"
+          :choices="choices"
+          :eligible="eligible"
+          @focus="move({ focus: $event })"
+          @drill="drill"
+        />
+        <section v-else-if="page === 'events'" class="card empty">
+          No events match these filters.<button class="link" @click="changeFilters({})">
+            Reset filters
+          </button>
+        </section>
         <section v-else-if="!now.n" class="card empty">
           No attempts match these filters.<button class="link" @click="changeFilters({})">
             Reset filters
@@ -767,85 +751,6 @@ function download() {
             </button>
             <p v-if="!usage.length" class="muted">No feature events match this period and filters.</p>
           </section>
-          <template v-if="page === 'events'">
-            <section class="card chart">
-              <div class="between wrap">
-                <h2>Daily event count</h2>
-                <select
-                  aria-label="Event"
-                  :value="eventKey"
-                  @change="move({ focus: ($event.target as HTMLSelectElement).value })"
-                >
-                  <option v-for="e in allEvents" :key="e.key" :value="e.key">{{ title(e.key) }}</option>
-                </select>
-              </div>
-              <Trend
-                :days="history.map((d) => d.day)"
-                :series="eventTrend"
-                :dark="dark"
-                @day="dayDetail"
-              />
-            </section>
-            <section v-if="eventKey === config.dimension" class="card">
-              <div class="between wrap">
-                <h2>Property values</h2>
-                <span class="muted small">Attempts with a value</span>
-              </div>
-              <button
-                class="listrow"
-                v-for="s in choices"
-                :key="s.name"
-                @click="drill({ choice: s.name })"
-              >
-                <span>{{ s.name }}</span><strong>{{ number(s.n) }}</strong
-                ><em>{{
-                  percent(s.n, allEvents.find((e) => e.key === config.dimension)?.reach || 0)
-                }}</em
-                ><ChevronRight />
-              </button>
-            </section>
-            <section class="card">
-              <div class="between wrap">
-                <h2>Events</h2>
-                <label class="find"
-                  ><Search :size="15" /><input type="search" placeholder="Find event" v-model="search"
-                /></label>
-              </div>
-              <div class="scroll">
-                <table>
-                  <thead>
-                    <tr>
-                      <th>Event</th>
-                      <th>Count</th>
-                      <th>Attempts</th>
-                      <th>Reach</th>
-                      <th></th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    <tr v-for="e in eventRows" :key="e.key" :class="{ focused: e.key === eventKey }">
-                      <td>
-                        <button class="link textleft" @click="move({ focus: e.key })">
-                          {{ title(e.key) }}</button><code>{{ e.key }}</code>
-                      </td>
-                      <td>{{ number(e.count) }}</td>
-                      <td>{{ number(e.reach) }}</td>
-                      <td>
-                        {{ percent(e.reach, eligible(e.key))
-                        }}{{ config.events[e.key]?.source ? ' of ' + config.events[e.key].source : '' }}
-                      </td>
-                      <td>
-                        <button class="link" @click="drill({ event: e.key })">
-                          Journeys<ChevronRight />
-                        </button>
-                      </td>
-                    </tr>
-                  </tbody>
-                </table>
-              </div>
-              <p v-if="!eventRows.length" class="muted">No matching events.</p>
-            </section>
-          </template>
           <template v-if="page === 'versions'">
             <section class="card chart" v-if="releases.length">
               <div class="between wrap">
@@ -1063,8 +968,8 @@ function download() {
         </template>
         <template v-else>
           <p>
-            <span v-if="!live">Demo data ends on December 30, 2026.</span> All dates are UTC. Each report
-            groups events by the day the attempt started.
+            <span v-if="!live">Demo data ends on December 30, 2026.</span> All dates are UTC. Attempt
+            events use the day the attempt started. Event-only counts use the day each event occurred.
             <template v-if="live"
               >Live reports include today and check for updates every five seconds while visible. Use
               complete days to compare periods.</template

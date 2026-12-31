@@ -260,13 +260,15 @@ export function group(data: Flow[], key: keyof Filters | 'reason' | 'choice') {
   }
   return [...map].map(([name, flows]) => ({ name, ...summary(flows) })).sort((a, b) => b.n - a.n)
 }
-export function events(data: Flow[]) {
-  const map = new Map<string, { key: string; count: number; reach: number }>()
+export function events(data: Flow[], span: number) {
+  const map = new Map<string, { key: string; count: number; reach: number; daily: number[] }>()
   for (const f of data) {
+    if (f.day <= -span || f.day > 0) continue
     f.events.forEach((key, i) => {
-      if (!map.has(key)) map.set(key, { key, count: 0, reach: 0 })
+      if (!map.has(key)) map.set(key, { key, count: 0, reach: 0, daily: Array(span).fill(0) })
       const v = map.get(key)!
       v.count++
+      v.daily[f.day + span - 1]++
       if (f.events.indexOf(key) === i) v.reach++
     })
   }

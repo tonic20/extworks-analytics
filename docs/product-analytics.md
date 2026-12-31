@@ -33,6 +33,10 @@ Filters apply to the selected project. Ranges include the current UTC day by def
 
 ### Feature usage
 
+On **Events**, use **Add event** or check rows to compare daily counts on one chart. Click an event name to show it alone. The URL preserves the selection. Each legend total covers the selected period.
+
+Attempt events use the UTC day the attempt started. Event-only counts use the UTC day each event occurred. A shared event name produces two distinct series. Event-only data has no attempts, reach, journeys or retention. Clear channel and source filters to include these events. Browser and version filters apply to both kinds. Expand **Sources** for the most frequent browser and version combinations. The 100-group display limit applies only to the breakdown.
+
 By default, Overview shows all additional events recorded in the filtered attempts. It excludes funnel steps, the error event and the stop event. Each row shows the number and percentage of eligible attempts that included the event at least once.
 
 To customize the card, open **Manage projects**, select the project and enable **Choose events manually** under **Feature usage**. Select any registered events, including funnel steps, and save the settings. New events stay off the card until you select them. Use **Clear all** and save to hide the card, or turn off manual selection to restore the default. These settings affect only Overview. Collection and the Events report stay unchanged.
