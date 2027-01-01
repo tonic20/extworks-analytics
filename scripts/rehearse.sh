@@ -7,6 +7,7 @@ revision=$(git rev-parse HEAD)
 tmp=$(mktemp -d)
 project="analytics-test-$(openssl rand -hex 6)"
 export SITE_HOST=site.test API_HOST=api.test TLS_OPTION=local_certs
+export MCP_AUTH=off MCP_URL='' MCP_ORIGINS='' MCP_ISSUER='' MCP_JWKS_URL=''
 export HTTP_BIND=127.0.0.1: HTTPS_BIND=127.0.0.1: PRUNE_EVENTS=true
 export ANALYTICS_IMAGE="$project:$revision"
 POSTGRES_PASSWORD=$(openssl rand -hex 24)
@@ -49,6 +50,7 @@ node "$tmp/ops/production/probe.mjs" reports
 stack exec -T db pg_dump -U postgres -Fc analytics > "$tmp/backup.dump"
 stack exec -T db createdb -U postgres -O collector restored
 stack exec -T db pg_restore -U postgres --exit-on-error -d restored < "$tmp/backup.dump"
+sql restored "DELETE FROM owner_sessions; DELETE FROM agent_changes; UPDATE agent_grants SET revoked_at=now() WHERE revoked_at IS NULL"
 [[ $(sql restored "$counts") == "$expected" ]]
 sql analytics "UPDATE events SET occurred_at=occurred_at-interval '100 days'"
 # Reuse the same browser cookie after a full app replacement.

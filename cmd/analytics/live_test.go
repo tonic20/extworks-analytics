@@ -56,7 +56,18 @@ func TestLive(t *testing.T) {
 		t.Fatal(err)
 	}
 	site := &admin.Site{Pool: pool, Owner: rand.Text() + rand.Text()}
-	server := httptest.NewServer(routes(site, ingest.Controlled(ingest.Store{Pool: pool}, ingest.Options{OnCommit: site.Reports.EventsChanged}), "", ""))
+	server := httptest.NewUnstartedServer(nil)
+	t.Setenv("MCP_AUTH", "token")
+	t.Setenv("MCP_URL", "http://"+server.Listener.Addr().String()+"/mcp")
+	t.Setenv("SITE_HOST", "")
+	t.Setenv("API_HOST", "")
+	t.Setenv("MCP_ORIGINS", "")
+	agents, err := configureAgents(ctx, site)
+	if err != nil {
+		t.Fatal(err)
+	}
+	server.Config.Handler = routes(site, ingest.Controlled(ingest.Store{Pool: pool}, ingest.Options{OnCommit: site.Reports.EventsChanged}), agents, "", "")
+	server.Start()
 	defer server.Close()
 	cmd := exec.CommandContext(ctx, "node", "../../web/dashboard/tests/live.mjs", server.URL)
 	cmd.Env = []string{"OWNER_TOKEN=" + site.Owner, "HOME=" + os.Getenv("HOME"), "PATH=" + os.Getenv("PATH"), "PLAYWRIGHT_BROWSERS_PATH=" + os.Getenv("PLAYWRIGHT_BROWSERS_PATH")}

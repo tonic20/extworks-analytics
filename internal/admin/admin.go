@@ -13,7 +13,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/labstack/echo/v5"
-	"github.com/tonic20/extworks-analytics/contracts"
+	"github.com/tonic20/extworks-analytics/internal/access"
 	"github.com/tonic20/extworks-analytics/internal/reports"
 )
 
@@ -21,6 +21,7 @@ type Site struct {
 	Pool    *pgxpool.Pool
 	Owner   string
 	Reports reports.Reader
+	Agents  *access.Store
 }
 
 func (s *Site) report(c *echo.Context) error {
@@ -39,25 +40,14 @@ func (s *Site) report(c *echo.Context) error {
 		span = 30
 	}
 	live := q.Get("includeToday") == "1"
-	if !all && span != 7 && span != 30 && span != 90 && (!live || span != 1) {
-		return c.String(http.StatusBadRequest, "Invalid project or period")
-	}
 	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
 	defer cancel()
-	p, err := contracts.Lookup(ctx, s.Pool, project, false)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return c.String(http.StatusBadRequest, "Unknown project")
+	p, err := reports.Resolve(ctx, s.Pool, project, q.Get("funnel"), reports.Period{Days: span, Live: live, All: all})
+	if errors.Is(err, pgx.ErrNoRows) || errors.Is(err, reports.ErrRange) || errors.Is(err, reports.ErrFunnel) {
+		return c.String(http.StatusBadRequest, "Invalid project, funnel or period")
 	}
 	if err != nil {
 		return c.String(http.StatusServiceUnavailable, "Project unavailable")
-	}
-	funnel, found := p.Funnel(q.Get("funnel"))
-	if !found {
-		return c.String(http.StatusBadRequest, "Unknown funnel")
-	}
-	p.Settings = funnel
-	if all && !p.AllTime {
-		return c.String(http.StatusBadRequest, "All-time reporting is disabled")
 	}
 	now := time.Now()
 	if live && key != "daily.csv" {

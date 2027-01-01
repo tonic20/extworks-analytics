@@ -85,6 +85,11 @@ func (s *Site) Handler(secure bool) http.Handler {
 	})
 	private.Match(get, "/", func(c *echo.Context) error { return web.Dashboard(c.Response(), csrfToken(c)) })
 	private.Match(get, "/api/projects", s.projects)
+	if s.Agents != nil {
+		private.Match(get, "/api/agents", s.agents)
+		private.POST("/api/agents", s.agents)
+		private.POST("/api/agents/:id/:action", s.agents)
+	}
 	private.Match(get, "/api/projects/:id/icon", s.projectIcon)
 	private.POST("/api/projects", s.projects)
 	private.POST("/api/projects/:id/keys/:action", s.projects)

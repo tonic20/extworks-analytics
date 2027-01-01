@@ -3,6 +3,8 @@ workdir: .
 allow:
   depOnAnyVendor: false
 vendors:
+  protocol:
+    in: [github.com/modelcontextprotocol/go-sdk/**, github.com/google/jsonschema-go/**, github.com/lestrrat-go/jwx/v3/**, github.com/lestrrat-go/httprc/v3]
   icons:
     in: [code.dny.dev/ssrf, golang.org/x/net/html]
   sessions:
@@ -29,7 +31,23 @@ components:
   ingestion: { in: internal/ingest }
   reports: { in: internal/reports }
   admin: { in: internal/admin }
+  projects: { in: internal/projects }
+  access: { in: internal/access }
+  datasets: { in: internal/datasets }
+  mcpserver: { in: internal/mcpserver }
 deps:
+  projects:
+    mayDependOn: [contracts]
+    canUse: [database]
+  access:
+    mayDependOn: [contracts, projects, fixtures, schema]
+    canUse: [database]
+  datasets:
+    mayDependOn: [fixtures, schema]
+    canUse: [database]
+  mcpserver:
+    mayDependOn: [reports, contracts, fixtures, schema, datasets, access, projects]
+    canUse: [database, rate, protocol]
   contracts:
     canUse: [database]
   schema:
@@ -42,7 +60,7 @@ deps:
     mayDependOn: [contracts]
     canUse: [database]
   command:
-    mayDependOn: [ingestion, admin, fixtures, maintenance, web, schema]
+    mayDependOn: [ingestion, admin, fixtures, maintenance, web, schema, mcpserver, access]
     canUse: [database]
   ingestion:
     mayDependOn: [reports, fixtures, schema, contracts]
@@ -51,5 +69,5 @@ deps:
     mayDependOn: [contracts, fixtures, schema]
     canUse: [database, singleflight]
   admin:
-    mayDependOn: [reports, web, contracts]
+    mayDependOn: [reports, web, contracts, projects, access]
     canUse: [database, http, sessions, icons]

@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"crypto/sha256"
 	"errors"
 	"io"
 	"log"
@@ -10,14 +11,17 @@ import (
 	"os"
 	"os/signal"
 	"strconv"
+	"strings"
 	"syscall"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/tonic20/extworks-analytics/db/migrations"
+	"github.com/tonic20/extworks-analytics/internal/access"
 	"github.com/tonic20/extworks-analytics/internal/admin"
 	"github.com/tonic20/extworks-analytics/internal/ingest"
 	"github.com/tonic20/extworks-analytics/internal/maintenance"
+	"github.com/tonic20/extworks-analytics/internal/mcpserver"
 )
 
 func main() {
@@ -88,14 +92,34 @@ func run(args []string) error {
 		}
 		bind = "0.0.0.0"
 	}
+	site := &admin.Site{Pool: pool, Owner: os.Getenv("OWNER_TOKEN")}
+	agents, err := configureAgents(ctx, site)
+	if err != nil {
+		return err
+	}
 	listener, err := net.Listen("tcp", net.JoinHostPort(bind, port))
 	if err != nil {
 		return err
 	}
-	site := &admin.Site{Pool: pool, Owner: os.Getenv("OWNER_TOKEN")}
 	collector := ingest.Controlled(store, ingest.Options{OnCommit: site.Reports.EventsChanged})
-	handler := routes(site, collector, os.Getenv("SITE_HOST"), os.Getenv("API_HOST"))
+	handler := routes(site, collector, agents, os.Getenv("SITE_HOST"), os.Getenv("API_HOST"))
 	return serve(ctx, listener, handler)
+}
+
+func configureAgents(ctx context.Context, site *admin.Site) (http.Handler, error) {
+	mode := os.Getenv("MCP_AUTH")
+	if mode == "" || mode == "off" {
+		return nil, nil
+	}
+	if len(site.Owner) < 32 {
+		return nil, errors.New("MCP requires OWNER_TOKEN with at least 32 characters")
+	}
+	cfg := mcpserver.Config{Mode: mode, URL: os.Getenv("MCP_URL"), Issuer: os.Getenv("MCP_ISSUER"), JWKS: os.Getenv("MCP_JWKS_URL"), SiteHost: os.Getenv("SITE_HOST"), APIHost: os.Getenv("API_HOST")}
+	if origins := os.Getenv("MCP_ORIGINS"); origins != "" {
+		cfg.Origins = strings.Split(origins, ",")
+	}
+	site.Agents = &access.Store{Pool: site.Pool, Owner: sha256.Sum256([]byte(site.Owner))}
+	return mcpserver.New(ctx, cfg, site.Agents, &site.Reports)
 }
 
 func serve(ctx context.Context, listener net.Listener, handler http.Handler) error {

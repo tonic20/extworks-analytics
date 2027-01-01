@@ -369,6 +369,49 @@ try {
   await page.locator('.timeline').getByText('Opened a draft').waitFor()
   await page.keyboard.press('Escape')
   await page.setViewportSize({ width: 1440, height: 900 })
+  await click('Manage projects')
+  await click('Agent access')
+  await page.getByLabel('Agent name').fill('Sample agent')
+  await page.getByLabel('All current and future projects').check()
+  await page.getByLabel('Change settings with project access').check()
+  await click('Grant access')
+  await text('Copy this credential now')
+  const token = await page.locator('.notice code').innerText()
+  const callMCP = (name, args) =>
+    page.request.post(process.argv[2] + '/mcp', {
+      headers: {
+        Authorization: 'Bearer ' + token,
+        Accept: 'application/json, text/event-stream',
+        'MCP-Protocol-Version': '2025-11-25',
+      },
+      data: { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } },
+    })
+  await click('Dismiss')
+  const project = (await (await callMCP('get_project', { projectId: 'sample-board' })).json()).result
+    .structuredContent.data
+  const change = (
+    await (
+      await callMCP('preview_project', {
+        operation: 'update',
+        projectId: 'sample-board',
+        expectedRevision: project.revision,
+        set: { enabled: !project.settings.enabled },
+      })
+    ).json()
+  ).result.structuredContent.data
+  assert.equal(change.state, 'awaiting_approval')
+  await click('Refresh')
+  await text('Collection will start or stop.')
+  await page.setViewportSize({ width: 375, height: 850 })
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 375)
+  await click('Approve')
+  await text('The agent can now apply this change')
+  const changeReceipt = (await (await callMCP('update_project', { changeId: change.changeId })).json())
+    .result.structuredContent.data
+  assert.equal(changeReceipt.revision, project.revision + 1)
+  await click('Revoke')
+  await text('Access revoked.')
+  assert.equal((await callMCP('list_projects', {})).status(), 401)
   await click('Log out')
   await page.getByRole('link', { name: 'Log in' }).waitFor()
   assert.equal((await page.request.get(process.argv[2] + '/admin/api/reports/events')).status(), 401)

@@ -47,6 +47,11 @@ func (w *Worker) Run(ctx context.Context, now time.Time) error {
 	if _, err := w.Pool.Exec(ctx, "DELETE FROM owner_sessions WHERE expiry <= now()"); err != nil {
 		return err
 	}
+	for _, sql := range []string{"DELETE FROM agent_changes WHERE expires_at <= now()", "DELETE FROM agent_audit WHERE created_at < now() - interval '90 days'"} {
+		if _, err := w.Pool.Exec(ctx, sql); err != nil {
+			return err
+		}
+	}
 	end := now.UTC().Truncate(reports.Day)
 	from := end.AddDate(0, 0, -90)
 	cutoff := end.AddDate(0, 0, -119)

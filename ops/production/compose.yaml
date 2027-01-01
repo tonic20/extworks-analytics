@@ -35,6 +35,11 @@ services:
     environment:
       DATABASE_URL: *dburl
       OWNER_TOKEN: ${OWNER_TOKEN:?set the owner access key}
+      MCP_AUTH: ${MCP_AUTH:-off}
+      MCP_URL: ${MCP_URL:-}
+      MCP_ORIGINS: ${MCP_ORIGINS:-}
+      MCP_ISSUER: ${MCP_ISSUER:-}
+      MCP_JWKS_URL: ${MCP_JWKS_URL:-}
       PRUNE_EVENTS: ${PRUNE_EVENTS:-false}
       CONTAINER_LISTEN: "true"
       SITE_HOST: ${SITE_HOST:?set the site hostname}

@@ -66,6 +66,29 @@ func (r *Reader) Query(ctx context.Context, pool *pgxpool.Pool, key string, p co
 		return Report{}, err
 	}
 	if key == "events" && q.Get("input") == "" && q.Get("channel") == "" {
+		start := end.AddDate(0, 0, -span)
+		if span == 0 {
+			if err := pool.QueryRow(ctx, `SELECT coalesce(min(occurred_at),$2::timestamptz) FROM anonymous_events WHERE project=$1`, p.ID, end).Scan(&start); err != nil {
+				return Report{}, err
+			}
+			start = start.UTC().Truncate(Day)
+			// Both dashboard series use zero-based daily buckets. Extend only
+			// this response if standalone traffic predates the first attempt.
+			n := len(report.History)
+			if first := end.AddDate(0, 0, -n); start.After(first) {
+				start = first
+			} else if extra := int(end.Sub(start)/Day) - n; extra > 0 {
+				report.History = append(days(1-n-extra, extra), report.History...)
+				events := make([]*EventRow, len(report.Events))
+				for i, event := range report.Events {
+					copyRow := *event
+					copyRow.Daily = append(make([]int, extra), event.Daily...)
+					events[i] = &copyRow
+				}
+				report.Events = events
+			}
+			report.AnonymousSince = start.Format(time.DateOnly)
+		}
 		rows, err := pool.Query(ctx, `WITH counts AS (
  SELECT name,browser,version, (occurred_at AT TIME ZONE 'UTC')::date -
    ($2::timestamptz AT TIME ZONE 'UTC')::date AS day, count(*) AS n FROM anonymous_events
@@ -77,7 +100,7 @@ func (r *Reader) Query(ctx context.Context, pool *pgxpool.Pool, key string, p co
  SELECT name,sum(n)::bigint AS total,jsonb_object_agg(day,n),
    (SELECT coalesce(jsonb_agg(jsonb_build_object('browser',browser,'version',version,'count',n)
      ORDER BY n DESC,browser,version),'[]') FROM breakdown b WHERE b.name=c.name)
- FROM counts c WHERE day IS NOT NULL GROUP BY name ORDER BY total DESC,name`, p.ID, end.AddDate(0, 0, -span), end, q.Get("browser"), q.Get("version"))
+ FROM counts c WHERE day IS NOT NULL GROUP BY name ORDER BY total DESC,name`, p.ID, start, end, q.Get("browser"), q.Get("version"))
 		if err != nil {
 			return Report{}, err
 		}
