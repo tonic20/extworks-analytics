@@ -27,6 +27,7 @@ Set the following environment variables in the deployment shell. Store the gener
 | `POSTGRES_PASSWORD` | Database administrator password |
 | `APP_PASSWORD` | Application role password in hexadecimal |
 | `OWNER_TOKEN` | Owner login key of at least 32 characters |
+| `MCP_AUTH`, `MCP_URL`, `MCP_ORIGINS`, `MCP_ISSUER`, `MCP_JWKS_URL` | Optional [agent access](mcp.md#connecting-an-agent) on the site host. Leave disabled until grants and client authentication are ready. |
 | `PRUNE_EVENTS` | Set to `true` for [scheduled cleanup](backend.md#maintenance) |
 
 Run `openssl rand -hex 32` separately for each password and the owner key. The database initialization script only sets the application password on a new volume. Keep the owner key stable across deployments to preserve sessions.
@@ -61,7 +62,17 @@ The [notification script](../ops/production/notify-deploy.sh) preserves the depl
 
 Manage PostgreSQL backups separately from application deployments. Verify the latest backup and test restores regularly. Preserve the original Compose files, volume and bind-mounted initialization file for the existing database.
 
-Restore into an isolated PostgreSQL 19 database with a matching owner role. Run `pg_restore --exit-on-error` and reconcile project counts, schema versions and report totals. For application rollback, pause ingress, stop the worker and switch to the prior image and configuration if the schema is compatible. For incompatible schemas, preserve the current database, reconcile writes since the backup and switch to the verified restore during a maintenance window. Clear restored owner sessions before reopening access. Recheck readiness, synthetic replay and login before reopening ingestion. Never drop the old database during verification.
+Restore into an isolated PostgreSQL 19 database with a matching owner role. Run `pg_restore --exit-on-error` and reconcile project counts, schema versions and report totals. For application rollback, pause ingress, stop the worker and switch to the prior image and configuration if the schema is compatible. For incompatible schemas, preserve the current database, reconcile writes since the backup and switch to the verified restore during a maintenance window. Clear restored owner sessions, revoke restored agent grants and remove pending changes before reopening access. After migration 009, run these statements on the restored database while the app is stopped. Reissue grants after verifying the restore.
+
+```sql
+BEGIN;
+DELETE FROM owner_sessions;
+DELETE FROM agent_changes;
+UPDATE agent_grants SET revoked_at = now() WHERE revoked_at IS NULL;
+COMMIT;
+```
+
+Recheck readiness, synthetic replay and login before reopening ingestion. Never drop the old database during verification.
 
 ## Release gates
 

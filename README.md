@@ -87,6 +87,10 @@ Each attempt has a flow ID. Retention uses a separate random ID scoped to a brow
 
 Read about [report definitions](docs/product-analytics.md), [event validation](docs/backend.md#wire-contract) and [project configuration](docs/sdk.md).
 
+## Agent access
+
+The optional [MCP server](docs/mcp.md#connecting-an-agent) lets agents query reports and retained observations, create projects and propose settings changes. It is off by default. After migrating, start the local service with `MCP_AUTH=token MCP_URL=http://127.0.0.1:8080/mcp ./analytics serve`. Open **Manage projects → Agent access** to issue a scoped credential. Keep the owner login key out of agent configuration.
+
 ## Development
 
 Review [mise.toml](mise.toml), install [mise](https://mise.jdx.dev/) and start Docker. The test suite creates its own PostgreSQL database.

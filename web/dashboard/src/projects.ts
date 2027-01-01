@@ -56,8 +56,9 @@ export function blank(): Project {
 export const csrf =
   globalThis.document?.querySelector<HTMLMetaElement>('meta[name="csrf-token"]')?.content ?? ''
 
-export async function api(path = '', data?: unknown) {
-  const response = await fetch('/admin/api/projects' + path, {
+export let agentsEnabled = false
+export async function api(path = '', data?: unknown, endpoint = 'projects') {
+  const response = await fetch('/admin/api/' + endpoint + path, {
     cache: 'no-store',
     ...(data
       ? {
@@ -72,6 +73,8 @@ export async function api(path = '', data?: unknown) {
     throw Error('Sign in again.')
   }
   if (!response.ok) throw Error(await response.text())
+  if (endpoint === 'projects' && !path && !data)
+    agentsEnabled = response.headers.get('X-Agent-Access') === 'enabled'
   return response.json()
 }
 export const title = (key: string) =>

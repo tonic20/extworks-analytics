@@ -23,7 +23,7 @@ func TestMigrationLifecycle(t *testing.T) {
 		if err := Status(ctx, pool, &out); err != nil {
 			t.Fatal(err, out.String())
 		}
-		for _, name := range []string{"001_events.sql", "002_activity.sql", "003_anonymous.sql", "004_remove_unused_index.sql", "005_projects.sql", "006_owner_sessions.sql", "007_scs_sessions.sql", "008_unlinked_extensions.sql", "River"} {
+		for _, name := range []string{"001_events.sql", "002_activity.sql", "003_anonymous.sql", "004_remove_unused_index.sql", "005_projects.sql", "006_owner_sessions.sql", "007_scs_sessions.sql", "008_unlinked_extensions.sql", "009_agent_access.sql", "River"} {
 			if !strings.Contains(out.String(), name) {
 				t.Fatal(out.String())
 			}

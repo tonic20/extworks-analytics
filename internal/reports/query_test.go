@@ -46,6 +46,31 @@ func TestSecondaryFunnelWithFixedSource(t *testing.T) {
 	}
 }
 
+func TestAllTimeStandaloneHistory(t *testing.T) {
+	ctx, pool := t.Context(), testdb.Pool(t)
+	if err := migrations.Up(ctx, pool); err != nil {
+		t.Fatal(err)
+	}
+	testdb.Seed(t, pool)
+	p := contracts.Project{Settings: testdb.Projects["sample-store"], Revision: 1}
+	p.AllTime, p.WebRetention = true, false
+	now := time.Now().UTC().Truncate(Day)
+	_, err := pool.Exec(ctx, `INSERT INTO anonymous_events VALUES ('sample-store',gen_random_uuid(),'chrome','',$1,'standalone','{}')`, now.Add(-3*Day))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var reader Reader
+	filters := url.Values{"includeToday": {"1"}}
+	r, err := reader.Query(ctx, pool, "events", p, 0, filters, now)
+	if err != nil || len(r.Anonymous) != 1 || r.Anonymous[0].Daily[0] != 1 || len(r.History) != 4 {
+		t.Fatal(err, r)
+	}
+	cached, err := reader.Query(ctx, pool, "overview", p, 0, filters, now)
+	if err != nil || len(cached.History) != 1 || len(cached.Anonymous) != 0 {
+		t.Fatal("standalone data changed shared aggregate")
+	}
+}
+
 func TestReportCache(t *testing.T) {
 	ctx, pool := t.Context(), testdb.Pool(t)
 	if err := migrations.Up(ctx, pool); err != nil {

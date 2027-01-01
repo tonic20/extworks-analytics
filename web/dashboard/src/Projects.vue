@@ -4,7 +4,16 @@ import { useRoute, useRouter } from 'vue-router'
 import { ArrowLeft, Plus, KeyRound, Settings2, Copy } from '@lucide/vue'
 import ProjectIcon from './ProjectIcon.vue'
 import LogoutForm from './LogoutForm.vue'
-import { api, blank, isAdditional, reasonKeys, title, type Project, type Rule } from './projects'
+import {
+  agentsEnabled,
+  api,
+  blank,
+  isAdditional,
+  reasonKeys,
+  title,
+  type Project,
+  type Rule,
+} from './projects'
 const props = defineProps<{ projects: Project[] }>()
 const emit = defineEmits<{ refresh: [] }>()
 const route = useRoute(),
@@ -172,7 +181,10 @@ function dashboard() {
         <button v-if="projects.length" class="link" @click="dashboard">
           <ArrowLeft :size="16" />Dashboard</button
         ><span v-else>Extworks Analytics</span>
-        <LogoutForm />
+        <div class="row">
+          <button v-if="agentsEnabled" class="link" @click="router.push('/agents')">Agent access</button
+          ><LogoutForm />
+        </div>
       </div>
       <div class="between wrap">
         <h1>Projects</h1>

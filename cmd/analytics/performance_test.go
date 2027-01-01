@@ -10,12 +10,14 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"os"
+	"runtime"
 	"slices"
 	"sync"
 	"testing"
 	"time"
 
 	"github.com/tonic20/extworks-analytics/db/migrations"
+	"github.com/tonic20/extworks-analytics/internal/access"
 	"github.com/tonic20/extworks-analytics/internal/admin"
 	"github.com/tonic20/extworks-analytics/internal/ingest"
 	"github.com/tonic20/extworks-analytics/internal/maintenance"
@@ -70,7 +72,21 @@ func TestPerformance(t *testing.T) {
 	}
 	t.Logf("mean event %.1f bytes, props %.1f bytes", width, props)
 	site := &admin.Site{Pool: pool, Owner: rand.Text() + rand.Text()}
-	server := httptest.NewServer(routes(site, ingest.Controlled(ingest.Store{Pool: pool}, ingest.Options{OnCommit: site.Reports.EventsChanged, RequestsPerMinute: 6000000, EventsPerMinute: 6000000}), "", ""))
+	server := httptest.NewUnstartedServer(nil)
+	var agents http.Handler
+	if os.Getenv("ANALYTICS_MCP") == "1" {
+		t.Setenv("MCP_AUTH", "token")
+		t.Setenv("MCP_URL", "http://"+server.Listener.Addr().String()+"/mcp")
+		t.Setenv("SITE_HOST", "")
+		t.Setenv("API_HOST", "")
+		t.Setenv("MCP_ORIGINS", "")
+		agents, err = configureAgents(ctx, site)
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	server.Config.Handler = routes(site, ingest.Controlled(ingest.Store{Pool: pool}, ingest.Options{OnCommit: site.Reports.EventsChanged, RequestsPerMinute: 6000000, EventsPerMinute: 6000000}), agents, "", "")
+	server.Start()
 	defer server.Close()
 	client := &http.Client{Timeout: 20 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	req, err := http.NewRequestWithContext(ctx, "POST", server.URL+"/admin/login", bytes.NewBufferString(url.Values{"key": {site.Owner}}.Encode()))
@@ -143,6 +159,39 @@ func TestPerformance(t *testing.T) {
 	}
 	samples := make([]time.Duration, 8*perClient)
 	var readers sync.WaitGroup
+	if mixed && site.Agents != nil {
+		_, token, err := site.Agents.Issue(ctx, access.Policy{Name: "Benchmark", Projects: []string{"sample-board"}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		readers.Go(func() {
+			for _, days := range []int{90, 30, 7, 90} {
+				body := fmt.Sprintf(`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"get_report","arguments":{"kind":"overview","projectId":"sample-board","days":%d}}}`, days)
+				req, err := http.NewRequestWithContext(ctx, "POST", server.URL+"/mcp", bytes.NewBufferString(body))
+				if err != nil {
+					t.Error(err)
+					return
+				}
+				req.Header.Set("Accept", "application/json, text/event-stream")
+				req.Header.Set("Content-Type", "application/json")
+				req.Header.Set("MCP-Protocol-Version", "2025-11-25")
+				req.Header.Set("Authorization", "Bearer "+token)
+				at := time.Now()
+				res, err := client.Do(req)
+				if err != nil {
+					t.Error(err)
+					return
+				}
+				b, err := io.ReadAll(res.Body)
+				_ = res.Body.Close()
+				if err != nil || res.StatusCode != 200 || !bytes.Contains(b, []byte(fmt.Sprintf(`"goals":%d`, days*600))) {
+					t.Errorf("MCP %d: %.200s %v", res.StatusCode, b, err)
+					return
+				}
+				t.Logf("mixed MCP %dd %v", days, time.Since(at))
+			}
+		})
+	}
 	if mixed {
 		readers.Go(func() {
 			if err := worker.Run(ctx, time.Now()); err != nil {
@@ -219,5 +268,8 @@ func TestPerformance(t *testing.T) {
 	t.Logf("ingest %.0f requests/s", float64(len(samples))/time.Since(start).Seconds())
 	timings("ingest", samples)
 	readers.Wait()
+	var memory runtime.MemStats
+	runtime.ReadMemStats(&memory)
+	t.Logf("heap in use %.1f MiB, cumulative pool waits %d (%v)", float64(memory.HeapInuse)/1048576, pool.Stat().EmptyAcquireCount(), pool.Stat().EmptyAcquireWaitTime())
 	measureWrites(t, server.URL, client, cookie, timings)
 }

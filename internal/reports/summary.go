@@ -82,29 +82,30 @@ type FunnelSummary struct {
 	Losses []Stats `json:"losses"`
 }
 type Report struct {
-	Funnels   []FunnelSummary    `json:"funnels,omitempty"`
-	Anonymous []AnonymousCount   `json:"anonymous,omitempty"`
-	Available []string           `json:"available"`
-	Since     string             `json:"since"`
-	Activity  *Activity          `json:"activity,omitempty"`
-	End       int64              `json:"end"`
-	Now       Stats              `json:"now"`
-	Prev      Stats              `json:"prev"`
-	History   []Stats            `json:"history"`
-	Previous  []Stats            `json:"previous"`
-	Stages    []Stage            `json:"stages"`
-	Mix       []Stats            `json:"mix"`
-	Losses    []Stats            `json:"losses"`
-	Releases  []Stats            `json:"releases"`
-	Versions  map[string][]Stats `json:"versions"`
-	Choices   []Stats            `json:"choices"`
-	Events    []*EventRow        `json:"events"`
-	Eligible  map[string]int     `json:"eligible"`
-	Rows      []Attempt          `json:"rows"`
-	Total     int                `json:"total"`
-	Offset    int                `json:"offset"`
-	Active    *Attempt           `json:"active"`
-	Related   []Attempt          `json:"related"`
+	AnonymousSince string             `json:"anonymousSince,omitempty"`
+	Funnels        []FunnelSummary    `json:"funnels,omitempty"`
+	Anonymous      []AnonymousCount   `json:"anonymous,omitempty"`
+	Available      []string           `json:"available"`
+	Since          string             `json:"since"`
+	Activity       *Activity          `json:"activity,omitempty"`
+	End            int64              `json:"end"`
+	Now            Stats              `json:"now"`
+	Prev           Stats              `json:"prev"`
+	History        []Stats            `json:"history"`
+	Previous       []Stats            `json:"previous"`
+	Stages         []Stage            `json:"stages"`
+	Mix            []Stats            `json:"mix"`
+	Losses         []Stats            `json:"losses"`
+	Releases       []Stats            `json:"releases"`
+	Versions       map[string][]Stats `json:"versions"`
+	Choices        []Stats            `json:"choices"`
+	Events         []*EventRow        `json:"events"`
+	Eligible       map[string]int     `json:"eligible"`
+	Rows           []Attempt          `json:"rows"`
+	Total          int                `json:"total"`
+	Offset         int                `json:"offset"`
+	Active         *Attempt           `json:"active"`
+	Related        []Attempt          `json:"related"`
 }
 
 func matches(q url.Values, key, value string) bool { return q.Get(key) == "" || q.Get(key) == value }

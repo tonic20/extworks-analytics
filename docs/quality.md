@@ -67,6 +67,17 @@ These local HTTP p95 measurements compare the same harness on the previous Go im
 
 The dashboard shares one aggregate per process for up to 30 seconds within the same UTC day. Live reports also invalidate it after ingestion for the selected project. The performance test measures live refreshes and conditional requests separately. Journey requests always reconstruct attempts. Events reuses the aggregate and reads anonymous counts separately. The two activity refreshes took 526 and 520 ms after the changes. Single-event ingestion reached 2,495 requests per second locally. These measurements do not establish production capacity.
 
+### Agent workload
+
+Run the mixed benchmark once with MCP off and once with additional MCP overview queries. Both runs use temporary owner credentials and a synthetic database. The harness reports ingestion latency, the heap in use after the workload and cumulative connection pool waits. Repeat runs before drawing performance conclusions.
+
+```sh
+for enabled in 0 1; do
+  GOMEMLIMIT=384MiB GOMAXPROCS=2 ANALYTICS_BENCH=1 ANALYTICS_MIXED=1 ANALYTICS_MCP="$enabled" \
+    mise exec -- bash scripts/with-postgres.sh go test -timeout 8m -v -count=1 -run '^TestPerformance$' ./cmd/analytics
+done
+```
+
 ### Concurrent workload
 
 Eight writers completed 8,000 acknowledged requests at 2,225 requests per second, with p50 of 3.08 ms and p95 of 6.12 ms. A concurrent reader checked the totals while the worker refreshed activity. The 90-day Overview, Events and Journeys requests took 414, 10 and 382 ms respectively. These are individual timings. Across the two runs, the separate 20-read Journeys test varied from 276 to 485 ms at p95.

@@ -6,16 +6,21 @@ import (
 	"strings"
 
 	"github.com/tonic20/extworks-analytics/internal/admin"
+	"github.com/tonic20/extworks-analytics/internal/mcpserver"
 	"github.com/tonic20/extworks-analytics/web"
 )
 
-func routes(site *admin.Site, collector http.Handler, webHost, apiHost string) http.Handler {
+func routes(site *admin.Site, collector, agents http.Handler, webHost, apiHost string) http.Handler {
 	siteMux := http.NewServeMux()
 	local := webHost == "" && apiHost == ""
 	web.Assets(siteMux)
 	pages := site.Handler(!local)
 	siteMux.Handle("GET /{$}", pages)
 	siteMux.Handle("/admin/", pages)
+	if agents != nil {
+		siteMux.Handle("/mcp", agents)
+		siteMux.Handle(mcpserver.MetadataPath, agents)
+	}
 	if local {
 		siteMux.Handle("/", collector)
 	}

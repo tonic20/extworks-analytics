@@ -133,7 +133,7 @@ func TestRuntimeProjects(t *testing.T) {
 		t.Fatal(err)
 	}
 	site := &admin.Site{Pool: pool, Owner: rand.Text() + rand.Text()}
-	h := routes(site, ingest.Handler(ingest.Store{Pool: pool}), "", "")
+	h := routes(site, ingest.Handler(ingest.Store{Pool: pool}), nil, "", "")
 	var cookie *http.Cookie
 	call := func(method, path, body, origin, bearer string, want int) *httptest.ResponseRecorder {
 		t.Helper()
