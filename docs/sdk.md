@@ -20,6 +20,8 @@ The owner-only icon endpoint reads the site's HTML and follows a same-origin ico
 
 ## Events and properties
 
+All-time funnels can complete without a deadline. Use the same random flow ID and increasing sequence numbers across requests. Send each event when it occurs. The ingestion freshness limit still applies to every event.
+
 Use up to 128 events per project. Names use lowercase letters, digits and underscores and start with a letter. Each event accepts at most one enumerated string property. This example requires a source on the first step, limits export reach to file attempts and allows a breakdown by format. Register `exported` as an additional event and select it as the breakdown event.
 
 ```json

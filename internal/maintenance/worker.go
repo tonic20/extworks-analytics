@@ -117,7 +117,9 @@ func (w *Worker) Run(ctx context.Context, now time.Time) error {
 			return err
 		}
 		if _, err := w.Pool.Exec(ctx, `DELETE FROM events WHERE ctid IN
- (SELECT ctid FROM events WHERE occurred_at<$1 ORDER BY occurred_at LIMIT 5000)`, from); err != nil {
+ (SELECT ctid FROM events WHERE occurred_at<$1
+ AND project NOT IN (SELECT id FROM projects WHERE settings @> '{"allTime":true}')
+ ORDER BY occurred_at LIMIT 5000)`, from); err != nil {
 			return err
 		}
 		_, err := w.Pool.Exec(ctx, `DELETE FROM flows WHERE ctid IN (SELECT f.ctid FROM flows f

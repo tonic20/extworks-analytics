@@ -29,7 +29,11 @@ Give each explicit retry a new flow. Automatic retries and reconnects continue t
 | Versions | How do goal and error rates vary by extension release? |
 | Journeys | Which events and approved properties preceded a particular outcome? |
 
-Filters apply to the selected project. Ranges include the current UTC day by default. Select **Today** to isolate it. Visible live reports check for changes every five seconds. Choose **Use complete days** to end a multi-day range on yesterday and enable comparisons when a baseline exists. A flow starts on its first start event and has a 30-minute completion window. Event sequence resolves delivery order. The first terminal outcome wins. Feature events within the window still count after success. An explicit stop is short, an unfinished attempt is pending until timeout and then unknown. Repeated events increase counts but reach counts each eligible attempt once.
+Filters apply to the selected project. Ranges include the current UTC day by default. Select **Today** to isolate it. Visible live reports check for changes every five seconds. Choose **Use complete days** to end a multi-day range on yesterday and enable comparisons when a baseline exists. A flow starts on its first start event. By default it has 30 minutes to complete. Event sequence resolves delivery order. The first terminal outcome wins. Feature events within the window still count after success. An explicit stop is short, an unfinished attempt is pending until timeout and then unknown. Repeated events increase counts but reach counts each eligible attempt once.
+
+### All-time funnels
+
+For a one-time outcome such as completing onboarding, enable **All-time funnel** on a website-only project with browser retention off. The overview shows all starts, goals and conversion since collection began. A start stays pending until an outcome arrives. Scheduled event cleanup preserves these flows, so use this setting only for projects that can keep their events indefinitely. Disabling it restores the usual timeout and cleanup rules.
 
 ### Report labels and error categories
 
@@ -37,7 +41,7 @@ Open **Manage projects** and select a project. Under **Event display names**, gi
 
 Under **Error names and categories**, enter a display name and category for each allowed value of the error event. For example, assign `full` and `quota` to **Storage** and `locked` to **Access**. Errors with no property use `other`. Each project has its own names and categories. Save to apply changes to past and future reports.
 
-Overview divides explicit failures by attempts that are no longer pending. Short and unknown attempts stay in the denominator. Each category uses that same denominator. Expand a category and select a reason to inspect the matching journeys. Unassigned and historical reasons appear under **Uncategorized**. Leave every category blank to hide this breakdown. A blank name uses the event or reason key with spaces in place of underscores.
+For a 30-minute window, goal and error rates exclude pending attempts. For all-time funnels, both rates use all starts, including pending attempts. Short and unknown attempts stay in the denominator. Each category uses that same denominator. Expand a category and select a reason to inspect the matching journeys. Unassigned and historical reasons appear under **Uncategorized**. Leave every category blank to hide this breakdown. A blank name uses the event or reason key with spaces in place of underscores.
 
 ### Feature usage
 

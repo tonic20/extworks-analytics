@@ -247,6 +247,19 @@ function dashboard() {
               ></label
             >
             <label
+              v-if="
+                form.allTime ||
+                (form.channels.length === 1 && form.channels.includes('web') && !form.webRetention)
+              "
+            >
+              <span class="row"><input type="checkbox" v-model="form.allTime" />All-time funnel</span>
+              <small
+                >Count every start and allow completion at any time. Keep these flow events indefinitely,
+                even during scheduled cleanup. Requires the website channel alone with browser retention
+                off.</small
+              >
+            </label>
+            <label
               >Funnel steps<textarea
                 v-model="steps"
                 required

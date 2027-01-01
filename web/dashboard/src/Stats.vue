@@ -15,10 +15,13 @@ const p = defineProps<{
   now: ReturnType<typeof summary>
   prev: ReturnType<typeof summary>
   goal: string
+  pending?: number
 }>()
 const icons = [MousePointerClick, Target, ChartNoAxesCombined, CircleAlert]
 const stats = computed(() =>
   ['Attempts', p.goal, 'Goal rate', 'Error rate'].map((name, i) => {
+    if (i === 3 && p.pending !== undefined)
+      return { name: 'Pending', value: number(p.pending), change: null }
     const n = p.now.metrics[i],
       base = p.prev.metrics[i]
     const change =

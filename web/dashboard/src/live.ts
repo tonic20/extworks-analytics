@@ -35,14 +35,14 @@ type Report = {
 }
 export function useReport(page: Ref<string>, project: Ref<string>, span: Ref<number>) {
   const route = useRoute(),
-    includeToday = computed(() => live && (span.value === 1 || route.query.complete !== '1')),
+    includeToday = computed(() => live && (span.value <= 1 || route.query.complete !== '1')),
     report = shallowRef<Report>(),
     failure = ref(''),
     retry = ref(0)
   function endpoint(name: string) {
     const params = new URLSearchParams({
       project: project.value,
-      days: String(span.value),
+      days: span.value === 0 ? 'all' : String(span.value),
     })
     if (includeToday.value) params.set('includeToday', '1')
     for (const key of [

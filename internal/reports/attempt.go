@@ -57,7 +57,7 @@ func display(s string) string {
 // Feature events after a goal still contribute to reach and the timeline.
 func (a *Attempt) apply(f contracts.Settings, when time.Time, name string, prop string) {
 	elapsed := when.Sub(a.Start)
-	if elapsed < 0 || elapsed > Window {
+	if elapsed < 0 || (!f.AllTime && elapsed > Window) {
 		return
 	}
 	a.Timeline = append(a.Timeline, Step{name, int(elapsed / time.Second), prop})
@@ -92,6 +92,9 @@ func Load(ctx context.Context, pool *pgxpool.Pool, f contracts.Settings, from, u
 	if until.After(now) {
 		through = until.Add(-time.Microsecond)
 	}
+	if limit := until.Add(Window); !f.AllTime && limit.Before(through) {
+		through = limit
+	}
 	rows, err := pool.Query(ctx, `SELECT e.flow_id::text, f.channel,f.browser,coalesce(f.version,''),coalesce(f.installation_id::text,''),
  e.occurred_at,e.name,
  (e.name=$2 AND (e.seq=1 OR NOT EXISTS (
@@ -99,8 +102,8 @@ func Load(ctx context.Context, pool *pgxpool.Pool, f contracts.Settings, from, u
    AND prior.seq<e.seq AND prior.name=$2))),
  CASE WHEN e.props='{}' THEN '' ELSE coalesce(jsonb_path_query_first(e.props,'$.*') #>> '{}','') END
  FROM events e JOIN flows f USING(project,flow_id)
- WHERE e.project=$1 AND e.occurred_at >= $3 AND e.occurred_at <= least($5,$4::timestamptz + interval '30 minutes')
- ORDER BY e.flow_id,e.seq`, f.ID, f.Steps[0], from, until, through)
+ WHERE e.project=$1 AND e.occurred_at >= $3 AND e.occurred_at <= $4
+ ORDER BY e.flow_id,e.seq`, f.ID, f.Steps[0], from, through)
 	if err != nil {
 		return nil, err
 	}
@@ -127,7 +130,7 @@ func Load(ctx context.Context, pool *pgxpool.Pool, f contracts.Settings, from, u
 			start := when.UTC()
 			out = append(out, Attempt{Dimensions: d, ID: id, Installation: installation, Start: start, Time: start.UnixMilli(), Day: int(start.Truncate(Day).Sub(until.Truncate(Day))/Day) + 1, Status: Pending, Timeline: make([]Step, 0, len(f.Steps))})
 			a = &out[len(out)-1]
-			if !now.Before(start.Add(Window)) {
+			if !f.AllTime && !now.Before(start.Add(Window)) {
 				a.Status = Unknown
 				a.Reason = "unknown"
 			}

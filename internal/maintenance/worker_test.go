@@ -2,6 +2,7 @@ package maintenance
 
 import (
 	"context"
+	"net/url"
 	"testing"
 	"time"
 
@@ -10,6 +11,56 @@ import (
 	"github.com/tonic20/extworks-analytics/internal/reports"
 	"github.com/tonic20/extworks-analytics/internal/testdb"
 )
+
+func TestAllTimeGoalAfterCleanup(t *testing.T) {
+	ctx, pool := t.Context(), testdb.Pool(t)
+	if err := migrations.Up(ctx, pool); err != nil {
+		t.Fatal(err)
+	}
+	testdb.Seed(t, pool)
+	p := contracts.Project{Settings: testdb.Projects["sample-store"]}
+	p.WebRetention, p.AllTime = false, true
+	if err := p.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, "UPDATE projects SET settings=$1 WHERE id=$2", p.Settings, p.ID); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().UTC().Truncate(reports.Day).Add(time.Hour)
+	start := now.AddDate(-1, 0, 0)
+	if _, err := pool.Exec(ctx, `WITH first AS (
+ INSERT INTO flows(project,flow_id,channel,browser,created_at)
+ VALUES ($1,gen_random_uuid(),'web','other',$2) RETURNING *)
+ INSERT INTO events(project,event_id,flow_id,seq,occurred_at,name,props)
+ SELECT project,gen_random_uuid(),flow_id,1,created_at,$3,'{}' FROM first`, p.ID, start, p.Steps[0]); err != nil {
+		t.Fatal(err)
+	}
+	worker := Worker{Pool: pool, Prune: true}
+	if err := worker.Run(ctx, now); err != nil {
+		t.Fatal(err)
+	}
+	var reader reports.Reader
+	read := func() reports.Stats {
+		t.Helper()
+		r, err := reader.Query(ctx, pool, "overview", p, 0, url.Values{"includeToday": {"1"}}, now)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return r.Now
+	}
+	if got := read(); got.N != 1 || got.Open != 1 || got.Metrics[2] != 0.0 {
+		t.Fatal(got)
+	}
+	if _, err := pool.Exec(ctx, `INSERT INTO events(project,event_id,flow_id,seq,occurred_at,name,props)
+ SELECT project,gen_random_uuid(),flow_id,i+1,$2,name,'{}' FROM flows
+ CROSS JOIN unnest($3::text[]) WITH ORDINALITY AS steps(name,i) WHERE project=$1`, p.ID, now, p.Steps[1:]); err != nil {
+		t.Fatal(err)
+	}
+	reader.EventsChanged(p.ID)
+	if got := read(); got.N != 1 || got.G != 1 || got.Open != 0 || got.Metrics[2] != 100.0 {
+		t.Fatal(got)
+	}
+}
 
 func TestMaintenance(t *testing.T) {
 	ctx := t.Context()

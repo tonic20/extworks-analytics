@@ -13,6 +13,8 @@ func TestSettings(t *testing.T) {
 		t.Fatal(err)
 	}
 	for label, mutate := range map[string]func(*Settings){
+		"linked lifetime":   func(p *Settings) { p.AllTime = true; p.WebRetention = true },
+		"event lifetime":    func(p *Settings) { p.AllTime = true; p.Channels = []string{"event"} },
 		"invalid site":      func(p *Settings) { p.Website = "http://example.org" },
 		"site path":         func(p *Settings) { p.Website = "https://example.org/about" },
 		"site port":         func(p *Settings) { p.Website = "https://example.org:8080" },

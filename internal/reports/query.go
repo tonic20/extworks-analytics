@@ -124,13 +124,25 @@ func (r *Reader) aggregate(ctx context.Context, pool *pgxpool.Pool, p contracts.
 func calculate(ctx context.Context, pool *pgxpool.Pool, p contracts.Project, span int, q url.Values, now time.Time, details bool) (Report, error) {
 	project := p.ID
 	end := reportEnd(now, q)
-	attempts, err := Load(ctx, pool, p.Settings, end.AddDate(0, 0, -rawDays(span, q)), end, now)
+	var first *time.Time
+	if err := pool.QueryRow(ctx, "SELECT min(occurred_at) FROM events WHERE project=$1", project).Scan(&first); err != nil {
+		return Report{}, err
+	}
+	days := rawDays(span, q)
+	if p.AllTime && span == 0 {
+		span = 1
+		if first != nil {
+			span = max(1, int(end.Sub(first.UTC().Truncate(Day))/Day))
+		}
+		days = span
+	}
+	attempts, err := Load(ctx, pool, p.Settings, end.AddDate(0, 0, -days), end, now)
 	if err != nil {
 		return Report{}, err
 	}
 	report := Summarize(p.Settings, span, end, attempts, q, details)
-	if err := pool.QueryRow(ctx, `SELECT coalesce(to_char(min(occurred_at) AT TIME ZONE 'UTC','YYYY-MM-DD'),'') FROM events WHERE project=$1`, project).Scan(&report.Since); err != nil {
-		return Report{}, err
+	if first != nil {
+		report.Since = first.UTC().Format(time.DateOnly)
 	}
 	if q.Get("includeToday") == "1" || report.Since == "" || report.Since > end.AddDate(0, 0, -2*span).Format(time.DateOnly) {
 		report.Prev = Stats{}

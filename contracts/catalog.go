@@ -35,6 +35,7 @@ type Settings struct {
 	Channels     []string            `json:"channels"`
 	Origins      []string            `json:"origins"`
 	WebRetention bool                `json:"webRetention"`
+	AllTime      bool                `json:"allTime,omitempty"`
 	Steps        []string            `json:"steps"`
 	Error        string              `json:"error"`
 	Stop         string              `json:"stop"`
@@ -124,6 +125,9 @@ func (p Settings) IconOrigin() string {
 }
 
 func (p Settings) Validate() error {
+	if p.AllTime && (len(p.Channels) != 1 || !p.Has("web") || p.WebRetention) {
+		return errors.New("all-time funnels require only the web channel without persistent browser IDs")
+	}
 	if p.Website != "" && !iconSite(p.IconOrigin()) {
 		return errors.New("use a public HTTPS website without a path or custom port")
 	}

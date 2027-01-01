@@ -8,6 +8,7 @@ export type Project = {
   channels: string[]
   origins: string[]
   webRetention: boolean
+  allTime?: boolean
   steps: string[]
   error: string
   stop: string

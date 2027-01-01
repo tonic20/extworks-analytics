@@ -35,9 +35,13 @@ func (s *Stats) add(a *Attempt) {
 }
 
 // Compute rates once per output row instead of once for every attempt.
-func (s *Stats) finish() {
+func (s *Stats) finish(includePending bool) {
 	s.Metrics[0], s.Metrics[1] = s.N, s.G
-	if n := s.N - s.Open; n > 0 {
+	n := s.N
+	if !includePending {
+		n -= s.Open
+	}
+	if n > 0 {
 		s.Metrics[2] = 100 * float64(s.G) / float64(n)
 		s.Metrics[3] = 100 * float64(s.E) / float64(n)
 	}
@@ -112,10 +116,10 @@ func (g group) add(key string, a *Attempt) {
 	}
 	g[key].add(a)
 }
-func (g group) sorted() []Stats {
+func (g group) sorted(includePending bool) []Stats {
 	list := make([]Stats, 0, len(g))
 	for _, v := range g {
-		v.finish()
+		v.finish(includePending)
 		list = append(list, *v)
 	}
 	slices.SortFunc(list, func(a, b Stats) int {
@@ -215,21 +219,22 @@ func Summarize(project contracts.Settings, span int, end time.Time, list []Attem
 			}
 		}
 	}
-	r.Now.finish()
-	r.Prev.finish()
+	includePending := project.AllTime
+	r.Now.finish(includePending)
+	r.Prev.finish(includePending)
 	for i := range r.History {
-		r.History[i].finish()
-		r.Previous[i].finish()
+		r.History[i].finish(includePending)
+		r.Previous[i].finish(includePending)
 	}
 	for _, rows := range r.Versions {
 		for i := range rows {
-			rows[i].finish()
+			rows[i].finish(includePending)
 		}
 	}
-	r.Mix = mix.sorted()
-	r.Losses = loss.sorted()
-	r.Releases = versions.sorted()
-	r.Choices = values.sorted()
+	r.Mix = mix.sorted(includePending)
+	r.Losses = loss.sorted(includePending)
+	r.Releases = versions.sorted(includePending)
+	r.Choices = values.sorted(includePending)
 	slices.SortStableFunc(r.Events, func(a, b *EventRow) int { return b.Count - a.Count })
 	// Raw retention cannot supply the preceding 90-day comparison.
 	if span == 90 {

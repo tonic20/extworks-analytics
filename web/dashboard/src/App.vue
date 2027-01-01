@@ -77,6 +77,7 @@ const page = computed(() => current.value.id)
 const eventName = (key: string) => eventLabel(config.value, key)
 const errorName = (key: string, failure = true) => reasonLabel(config.value, key, failure)
 const goal = computed(() => eventName(config.value.steps.at(-1)!))
+const allTime = computed(() => !!config.value.allTime)
 const projectName = computed(() => config.value.name)
 const menu = ref(''),
   mobile = ref(false),
@@ -160,7 +161,11 @@ watch(
   { immediate: true },
 )
 const span = computed(() =>
-  (live && read('days') === '1') || [7, 30, 90].includes(+read('days')) ? +read('days') : 30,
+  allTime.value
+    ? 0
+    : (live && read('days') === '1') || [7, 30, 90].includes(+read('days'))
+      ? +read('days')
+      : 30,
 )
 const { report, failure, retry, endpoint, includeToday } = useReport(
   page,
@@ -276,7 +281,7 @@ const losses = computed(
     ),
 )
 const errorGroups = computed(() =>
-  errorBreakdown(config.value.errorReasons, losses.value, report.value?.now ?? now.value),
+  errorBreakdown(config.value.errorReasons, losses.value, report.value?.now ?? now.value, allTime.value),
 )
 const allEvents = computed(() => report.value?.events ?? events(data.value, span.value))
 const usage = computed(() =>
@@ -487,7 +492,7 @@ function download() {
             <h1>{{ current.label }}</h1>
           </div>
           <div class="tools row">
-            <div class="popup">
+            <div v-if="!allTime" class="popup">
               <button class="btn" @click="toggle('range')">
                 <CalendarDays />{{ range }}<ChevronDown :size="14" />
               </button>
@@ -549,11 +554,13 @@ function download() {
           <button class="link" @click="changeFilters({})">Clear all</button>
         </div>
         <p v-if="live && report" class="muted small">
-          <strong v-if="includeToday">{{ failure || 'Live · Today so far' }}</strong>
+          <strong v-if="allTime">{{ failure || 'All time' }}</strong>
+          <strong v-else-if="includeToday">{{ failure || 'Live · Today so far' }}</strong>
           <strong v-else>Complete days</strong> · UTC ·
-          {{ report.since ? 'First attempt event ' + report.since : 'No attempt events received' }} ·
-          {{ report.now.pending }} pending
-          <span v-if="report.since && report.since > stamp(1 - span)"> · Partial period</span>
+          {{ report.since ? 'First attempt event ' + report.since : 'No attempt events received' }}
+          · {{ report.now.pending }} pending
+          <span v-if="allTime"> · Rates include all starts</span>
+          <span v-else-if="report.since && report.since > stamp(1 - span)"> · Partial period</span>
           <span v-if="!includeToday && !report.previous"> · No baseline</span>
           <template v-if="span > 1">
             ·
@@ -612,7 +619,14 @@ function download() {
         </section>
         <template v-else>
           <template v-if="page === 'overview'">
-            <Stats :partial="includeToday" :now="now" :prev="prev" :goal="goal" :days="history" />
+            <Stats
+              :partial="includeToday"
+              :now="now"
+              :prev="prev"
+              :goal="goal"
+              :days="allTime ? [] : history"
+              :pending="allTime && !config.error ? report?.now.pending : undefined"
+            />
             <section v-if="errorGroups.length" class="card error-breakdown" aria-label="Error breakdown">
               <details v-for="group in errorGroups" :key="group.label">
                 <summary>
@@ -640,7 +654,7 @@ function download() {
               :dark="dark"
               @open="move({}, 'retention')"
             />
-            <section class="card chart">
+            <section v-if="!allTime" class="card chart">
               <div class="between wrap">
                 <h2>Activity over time</h2>
                 <div class="row legend wrap">
@@ -676,7 +690,7 @@ function download() {
                 <h2>Conversion funnel</h2>
                 <button v-if="page === 'overview'" class="link" @click="move({}, 'funnels')">
                   View funnel<ArrowUpRight /></button
-                ><span v-else class="small muted">30 min window</span>
+                ><span v-else-if="!allTime" class="small muted">30 min window</span>
               </div>
               <div class="fsteps">
                 <button
@@ -705,7 +719,14 @@ function download() {
                       i ? percent(s.n, stages[i - 1].n) + ' of previous step' : 'All attempts'
                     }}</span>
                     <span class="link"
-                      >{{ number(s.last) }} {{ i === stages.length - 1 ? 'reached goal' : 'ended here' }}
+                      >{{ number(s.last) }}
+                      {{
+                        i === stages.length - 1
+                          ? 'reached goal'
+                          : allTime
+                            ? 'at this step'
+                            : 'ended here'
+                      }}
                       <ChevronRight
                     /></span>
                   </div>
@@ -963,7 +984,7 @@ function download() {
           </p>
           <hr />
           <div class="timeline" v-for="(step, i) in timeline(active)" :key="i">
-            <small>+{{ step.sec }}s</small><i></i>
+            <small>{{ allTime ? '' : '+' + step.sec + 's' }}</small><i></i>
             <div>
               <b>{{ eventName(step.key) }}</b><code>{{ step.key }}</code
               ><span>{{ step.key === config.error ? errorName(step.prop || 'other') : step.prop }}</span>
@@ -997,8 +1018,8 @@ function download() {
             <span v-if="!live">Demo data ends on December 30, 2026.</span> All dates are UTC. Attempt
             events use the day the attempt started. Event-only counts use the day each event occurred.
             <template v-if="live"
-              >Live reports include today and check for updates every five seconds while visible. Use
-              complete days to compare periods.</template
+              >Live reports include today and check for updates every five seconds while
+              visible.</template
             >
           </p>
           <h3>Attempts</h3>
@@ -1007,21 +1028,33 @@ function download() {
             attempts.
           </p>
           <h3>Goal rate</h3>
-          <p>Share of attempts completing the funnel through {{ goal }} within 30 minutes.</p>
-          <h3>Error rate</h3>
-          <p>
-            Share of non-pending attempts with an explicit failure before the goal. Missing steps are
-            marked unknown once the window closes.
-            <template v-if="errorGroups.length">
-              Categories are defined in project settings. Each category uses the same denominator as the
-              overall error rate.
-            </template>
+          <p v-if="allTime">
+            Share of all starts that reached {{ goal }}. Pending attempts can still complete at any time.
           </p>
-          <h3>Changes</h3>
-          <p>
-            Totals show relative change from the previous {{ span }} days. Rates show percentage point
-            changes (pp).
+          <p v-else>
+            Share of non-pending attempts completing the funnel through {{ goal }} within 30 minutes.
           </p>
+          <template v-if="config.error">
+            <h3>Error rate</h3>
+            <p>
+              Share of {{ allTime ? 'all' : 'non-pending' }} attempts with an explicit failure before the
+              goal.
+              <template v-if="!allTime"
+                >Missing steps are marked unknown once the window closes.</template
+              >
+              <template v-if="errorGroups.length">
+                Categories are defined in project settings. Each category uses the same denominator as
+                the overall error rate.
+              </template>
+            </p>
+          </template>
+          <template v-if="!allTime">
+            <h3>Changes</h3>
+            <p>
+              Totals show relative change from the previous {{ span }} days. Rates show percentage point
+              changes (pp).
+            </p>
+          </template>
           <h3>Reach</h3>
           <p>Share of eligible attempts that contained the event at least once.</p>
           <template v-if="canRetain"

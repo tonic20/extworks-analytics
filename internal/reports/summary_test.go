@@ -9,6 +9,22 @@ import (
 	"github.com/tonic20/extworks-analytics/internal/testdb"
 )
 
+func TestAllTimeRatesIncludePendingStarts(t *testing.T) {
+	f := testdb.Projects["sample-store"]
+	f.WebRetention, f.AllTime = false, true
+	list := make([]Attempt, 10)
+	for i := range list {
+		list[i] = Attempt{Stage: 1, Status: Pending, Dimensions: Dimensions{Input: "Form"}}
+	}
+	list[0].Stage, list[0].Status = len(f.Steps), Goal
+	r := Summarize(f, 7, time.Now().UTC().Truncate(Day), list, nil, false)
+	for _, row := range []Stats{r.Now, r.History[6], r.Mix[0]} {
+		if row.Open != 9 || row.Metrics[2] != 10.0 || row.Metrics[3] != 0.0 {
+			t.Fatal(row)
+		}
+	}
+}
+
 func TestSummary(t *testing.T) {
 	a := Attempt{ID: "first", Installation: "i", Status: Goal, Stage: 4, Dimensions: Dimensions{Input: "File", Browser: "Chrome", Version: "1.0", Channel: "Extension"}, Timeline: []Step{{"theme_selected", 1, "tape"}, {"theme_selected", 2, "tape"}, {"file_export_requested", 3, ""}}}
 	b := a

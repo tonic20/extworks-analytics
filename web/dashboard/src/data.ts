@@ -16,6 +16,7 @@ export function errorBreakdown(
   reasons: Project['errorReasons'],
   losses: { name: string; e: number }[],
   stats: { n: number; pending?: number },
+  includePending = false,
 ) {
   const groups = new Map<string, typeof losses>()
   for (const { category } of Object.values(reasons ?? {})) {
@@ -28,7 +29,7 @@ export function errorBreakdown(
     if (!groups.has(category)) groups.set(category, [])
     groups.get(category)!.push(row)
   }
-  const denominator = stats.n - (stats.pending ?? 0)
+  const denominator = includePending ? stats.n : stats.n - (stats.pending ?? 0)
   return Array.from(groups, ([label, rows]) => {
     const count = rows.reduce((sum, row) => sum + row.e, 0)
     return { label, count, rate: percent(count, denominator), rows }

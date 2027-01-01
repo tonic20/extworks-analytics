@@ -44,6 +44,7 @@ test('project labels and categories are independent of property and event names'
   assert.equal(result.flatMap((g) => g.rows).length, 4)
   assert.deepEqual(errorBreakdown({ full: { label: 'Storage full' } }, rows, stats), [])
   assert.equal(errorBreakdown(p.errorReasons, [], { n: 1, pending: 1 })[0].rate, '—')
+  assert.equal(errorBreakdown(p.errorReasons, [], { n: 1, pending: 1 }, true)[0].rate, '0.0%')
 })
 for (const project of [0, 1]) {
   const data = generate(project)

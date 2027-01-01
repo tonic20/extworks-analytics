@@ -34,11 +34,12 @@ func (s *Site) report(c *echo.Context) error {
 	}
 	project := q.Get("project")
 	span, _ := strconv.Atoi(q.Get("days"))
+	all := q.Get("days") == "all"
 	if q.Get("days") == "" {
 		span = 30
 	}
 	live := q.Get("includeToday") == "1"
-	if span != 7 && span != 30 && span != 90 && (!live || span != 1) {
+	if !all && span != 7 && span != 30 && span != 90 && (!live || span != 1) {
 		return c.String(http.StatusBadRequest, "Invalid project or period")
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
@@ -49,6 +50,9 @@ func (s *Site) report(c *echo.Context) error {
 	}
 	if err != nil {
 		return c.String(http.StatusServiceUnavailable, "Project unavailable")
+	}
+	if all && !p.AllTime {
+		return c.String(http.StatusBadRequest, "All-time reporting is disabled")
 	}
 	now := time.Now()
 	if live && key != "daily.csv" {
