@@ -57,16 +57,36 @@ section + section,
 footer {
   border-top: 1px solid #e1e3f0;
 }
-section:nth-child(even) {
+#retention {
   grid-template-columns: 1.16fr 0.84fr;
 }
-section:nth-child(even) figure {
+#retention figure {
   grid-area: 1/1;
 }
 .links {
   display: flex;
   flex-wrap: wrap;
   gap: 8px 24px;
+}
+#projects {
+  display: block;
+}
+#projects ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr));
+  gap: 32px;
+  list-style: none;
+  margin: 36px 0 0;
+  padding: 0;
+}
+#projects li {
+  display: flex;
+  gap: 14px;
+  line-height: 1.45;
+}
+#projects p {
+  margin: 6px 0 0;
+  font-size: 16px;
 }
 dl {
   width: 100%;
