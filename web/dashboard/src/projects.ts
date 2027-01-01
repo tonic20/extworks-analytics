@@ -1,4 +1,10 @@
-export type Rule = { key?: string; values?: string[]; required?: boolean; source?: string }
+export type Rule = {
+  serverOnly?: boolean
+  key?: string
+  values?: string[]
+  required?: boolean
+  source?: string
+}
 export type ErrorDisplay = { label?: string; category?: string }
 export type Project = {
   id: string
@@ -20,7 +26,12 @@ export type Project = {
   publicKey: string
   hasSecret: boolean
   revision: number
+  funnels?: Funnel[]
 }
+export type Funnel = Pick<
+  Project,
+  'id' | 'name' | 'steps' | 'allTime' | 'featureEvents' | 'dimension' | 'errorReasons'
+> & { error?: string; stop?: string }
 export function isAdditional(project: Pick<Project, 'steps' | 'error' | 'stop'>, key: string) {
   return !project.steps.includes(key) && project.error !== key && project.stop !== key
 }

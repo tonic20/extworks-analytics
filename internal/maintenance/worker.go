@@ -119,6 +119,9 @@ func (w *Worker) Run(ctx context.Context, now time.Time) error {
 		if _, err := w.Pool.Exec(ctx, `DELETE FROM events WHERE ctid IN
  (SELECT ctid FROM events WHERE occurred_at<$1
  AND project NOT IN (SELECT id FROM projects WHERE settings @> '{"allTime":true}')
+ AND NOT EXISTS (SELECT 1 FROM projects p, jsonb_array_elements(p.settings->'funnels') f
+   WHERE p.id=events.project AND f @> '{"allTime":true}' AND
+   (f->'steps' ? events.name OR f->'featureEvents' ? events.name OR events.name IN (f->>'error',f->>'stop',f->>'dimension')))
  ORDER BY occurred_at LIMIT 5000)`, from); err != nil {
 			return err
 		}

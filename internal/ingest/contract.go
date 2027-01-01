@@ -79,6 +79,9 @@ func (b Batch) Validate(now time.Time, project contracts.Settings) error {
 			return errInvalid
 		}
 		rule, ok := project.Events[e.Name]
+		if rule.ServerOnly && (b.InstallationID != "" || b.Channel == "extension") {
+			return errInvalid
+		}
 		if !ok || len(e.Props) > 1 || rule.Required && len(e.Props) == 0 {
 			return errInvalid
 		}

@@ -2,6 +2,7 @@ package maintenance
 
 import (
 	"context"
+	"maps"
 	"net/url"
 	"testing"
 	"time"
@@ -59,6 +60,65 @@ func TestAllTimeGoalAfterCleanup(t *testing.T) {
 	reader.EventsChanged(p.ID)
 	if got := read(); got.N != 1 || got.G != 1 || got.Open != 0 || got.Metrics[2] != 100.0 {
 		t.Fatal(got)
+	}
+}
+
+func TestSharedProject(t *testing.T) {
+	ctx, pool := t.Context(), testdb.Pool(t)
+	if err := migrations.Up(ctx, pool); err != nil {
+		t.Fatal(err)
+	}
+	testdb.Seed(t, pool)
+	p := contracts.Project{Settings: testdb.Projects["sample-board"]}
+	p.Events = maps.Clone(p.Events)
+	f := contracts.Funnel{ID: "checkout", Name: "Checkout", Steps: testdb.Projects["sample-store"].Steps, AllTime: true}
+	for _, name := range f.Steps {
+		p.Events[name] = contracts.Property{ServerOnly: true}
+	}
+	p.Funnels = []contracts.Funnel{f, {ID: "review", Name: "Review", Steps: []string{"order_reviewed", "order_placed"}}}
+	if err := p.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, "UPDATE projects SET settings=$1 WHERE id=$2", p.Settings, p.ID); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().UTC().Truncate(reports.Day).Add(time.Hour)
+	if _, err := pool.Exec(ctx, `WITH attempts AS (
+ INSERT INTO flows(project,flow_id,channel,browser,created_at)
+ SELECT $1,gen_random_uuid(),'web','other',$2::timestamptz-interval '100 days' FROM generate_series(1,2) RETURNING *)
+ INSERT INTO events(project,event_id,flow_id,seq,occurred_at,name,props)
+ SELECT project,gen_random_uuid(),flow_id,i,CASE WHEN i<=2 THEN created_at ELSE $2 END,name,'{}' FROM attempts
+ CROSS JOIN unnest(ARRAY['task_edited','checkout_started','order_reviewed','order_placed','task_opened']) WITH ORDINALITY AS s(name,i)`, p.ID, now); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `INSERT INTO anonymous_events VALUES ($1,gen_random_uuid(),'other','',$2,'task_saved','{}')`, p.ID, now); err != nil {
+		t.Fatal(err)
+	}
+	w := Worker{Pool: pool, Prune: true}
+	if err := w.Run(ctx, now); err != nil {
+		t.Fatal(err)
+	}
+	var expired int
+	if err := pool.QueryRow(ctx, "SELECT count(*) FROM events WHERE name='task_edited'").Scan(&expired); err != nil || expired != 0 {
+		t.Fatal(err, expired)
+	}
+	var reader reports.Reader
+	q := url.Values{"includeToday": {"1"}}
+	main, err := reader.Query(ctx, pool, "events", p, 7, q, now)
+	if err != nil || len(main.Anonymous) != 1 || main.Now.N != 2 {
+		t.Fatal(err, main.Now)
+	}
+	if len(main.Funnels) != 2 || main.Funnels[0].Now.G != 2 || main.Funnels[1].Now.G != 2 {
+		t.Fatal("shared event missing from funnel", main.Funnels)
+	}
+	p.Settings, _ = p.Funnel(f.ID)
+	recent, err := reader.Query(ctx, pool, "overview", p, 7, q, now)
+	if err != nil || recent.Now.N != 0 || len(recent.Anonymous) != 0 || recent.Activity != nil {
+		t.Fatal("funnel data or cache leaked", err)
+	}
+	all, err := reader.Query(ctx, pool, "overview", p, 0, q, now)
+	if err != nil || all.Now.G != 2 || len(all.Events) != 3 {
+		t.Fatal("all-time funnel was not isolated", err, all.Now)
 	}
 }
 

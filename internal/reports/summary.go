@@ -75,7 +75,14 @@ type SourceCount struct {
 	Version string `json:"version"`
 	Count   int64  `json:"count"`
 }
+type FunnelSummary struct {
+	ID     string  `json:"id"`
+	Now    Stats   `json:"now"`
+	Stages []Stage `json:"stages"`
+	Losses []Stats `json:"losses"`
+}
 type Report struct {
+	Funnels   []FunnelSummary    `json:"funnels,omitempty"`
 	Anonymous []AnonymousCount   `json:"anonymous,omitempty"`
 	Available []string           `json:"available"`
 	Since     string             `json:"since"`

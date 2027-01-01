@@ -44,6 +44,7 @@ import { live, useReport } from './live'
 import ProjectIcon from './ProjectIcon.vue'
 import { Trend } from './chart'
 import Stats from './Stats.vue'
+import ProjectFunnels from './ProjectFunnels.vue'
 import EventReport from './EventReport.vue'
 import Retention from './Retention.vue'
 import { retention } from './retention'
@@ -52,10 +53,28 @@ import { generate, versions } from './demo'
 import { eventLabel, reasonLabel, isAdditional, title, type Project } from './projects'
 import { Settings2 } from '@lucide/vue'
 const props = defineProps<{ catalog: Project[] }>()
-const config = computed(() => props.catalog.find((p) => p.id === read('project')) ?? props.catalog[0])
-const project = computed(() => props.catalog.indexOf(config.value))
+const primary = computed(() => props.catalog.find((p) => p.id === read('project')) ?? props.catalog[0])
+const project = computed(() => props.catalog.indexOf(primary.value))
+const funnel = computed(() => primary.value.funnels?.find((f) => f.id === read('funnel')))
+const config = computed<Project>(() => {
+  const p = primary.value
+  if (!funnel.value) return p
+  const f = funnel.value
+  return {
+    ...p,
+    steps: f.steps,
+    allTime: f.allTime,
+    error: f.error ?? '',
+    stop: f.stop ?? '',
+    channels: f.allTime ? ['web'] : p.channels,
+    webRetention: false,
+    dimension: f.dimension,
+    featureEvents: f.featureEvents,
+    errorReasons: f.errorReasons,
+  }
+})
 const hasExtension = computed(() => config.value.channels.includes('extension'))
-const canRetain = computed(() => hasExtension.value || config.value.webRetention)
+const canRetain = computed(() => !funnel.value && (hasExtension.value || config.value.webRetention))
 const sourceRule = computed(() => config.value.events[config.value.steps[0]] ?? {})
 const nav = computed(() =>
   [
@@ -145,6 +164,18 @@ function choose(i: number) {
       complete: read('complete') || undefined,
     },
   })
+}
+function openFunnel(id: string, target: string, patch: Record<string, string | number> = {}) {
+  move(
+    {
+      ...clearDetails,
+      ...(id !== read('funnel') ? { input: '' } : {}),
+      focus: '',
+      funnel: id,
+      ...patch,
+    },
+    target,
+  )
 }
 watch(
   () => route.fullPath,
@@ -462,7 +493,11 @@ function download() {
           v-for="n in nav"
           :key="n.id"
           :class="{ selected: page === n.id }"
-          @click="move({ ...clearDetails, focus: '' }, n.id)"
+          @click="
+            n.id === 'funnels' && funnel
+              ? openFunnel('', 'funnels')
+              : move({ ...clearDetails, focus: '' }, n.id)
+          "
         >
           <component :is="n.icon" />{{ n.label }}
         </button>
@@ -542,6 +577,10 @@ function download() {
           <ProjectIcon :project="config" />{{ projectName }} ·
           {{ live ? 'Reported activity' : 'Demo data' }}
         </div>
+        <div v-if="funnel" class="row wrap">
+          <button class="link" @click="openFunnel('', 'funnels')"><ArrowLeft /> All funnels</button>
+          <strong>{{ funnel.name }}</strong>
+        </div>
         <div v-if="Object.keys(filters).length" class="row wrap">
           <button
             class="chip"
@@ -569,10 +608,21 @@ function download() {
             </button>
           </template>
         </p>
+        <ProjectFunnels
+          v-if="report?.funnels?.length && (page === 'funnels' || page === 'overview')"
+          :project="primary"
+          :summaries="report.funnels"
+          :main="{ id: '', now: report.now, stages: report.stages, losses: report.losses }"
+          :compact="page === 'overview'"
+          @open="openFunnel"
+        />
         <section v-if="live && !report" class="card empty" role="status">
           {{ failure || 'Loading report…' }}
           <button v-if="failure" class="link" @click="retry++">Retry</button>
         </section>
+        <template v-else-if="page === 'funnels' && report?.funnels?.length">
+          <!-- The project grid above already contains every funnel, including those with no starts. -->
+        </template>
         <template v-else-if="page === 'retention'">
           <section v-if="!retentionScope" class="card empty">
             Web attempts have no installation ID.
@@ -619,6 +669,7 @@ function download() {
         </section>
         <template v-else>
           <template v-if="page === 'overview'">
+            <h2 v-if="report?.funnels?.length">{{ goal }}</h2>
             <Stats
               :partial="includeToday"
               :now="now"

@@ -4,12 +4,63 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/json"
+	"maps"
 	"net/http/httptest"
 	"strings"
 	"testing"
 
+	"github.com/tonic20/extworks-analytics/contracts"
 	"github.com/tonic20/extworks-analytics/internal/testdb"
 )
+
+func TestServerFunnelIsolation(t *testing.T) {
+	s := testStore(t)
+	parent := testdb.Projects["sample-board"]
+	parent.Events = maps.Clone(parent.Events)
+	parent.Events["joined"] = contracts.Property{ServerOnly: true}
+	parent.Events["activated"] = contracts.Property{ServerOnly: true}
+	parent.Funnels = []contracts.Funnel{{ID: "welcome", Name: "Welcome", Steps: []string{"joined", "activated"}, AllTime: true}}
+	if err := parent.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	key := rand.Text()
+	hash := sha256.Sum256([]byte(key))
+	if _, err := s.Pool.Exec(t.Context(), "UPDATE projects SET settings=$1,server_hash=$2 WHERE id=$3", parent, hash[:], parent.ID); err != nil {
+		t.Fatal(err)
+	}
+	h := Handler(s)
+	b := sample()
+	b.Channel, b.Version = "web", ""
+	b.Events[0].Name, b.Events[0].Props = "joined", nil
+	send := func(public bool, want int) {
+		t.Helper()
+		path := "/v1/server/events"
+		if public {
+			path = "/v1/events"
+		}
+		body, _ := json.Marshal(b)
+		r := httptest.NewRequest("POST", path, strings.NewReader(string(body)))
+		r.Header.Set("Content-Type", "application/json")
+		if public {
+			r.Header.Set("Origin", parent.Origins[0])
+		} else {
+			r.Header.Set("Authorization", "Bearer "+key)
+		}
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		if w.Code != want {
+			t.Fatalf("got %d, want %d", w.Code, want)
+		}
+	}
+	send(false, 400) // Persistent browser ID.
+	b.InstallationID = ""
+	send(true, 403)
+	send(false, 200)
+	parent.Events["joined"] = contracts.Property{}
+	if parent.Validate() == nil {
+		t.Fatal("public event allowed in a persistent server funnel")
+	}
+}
 
 func TestProducerControls(t *testing.T) {
 	s := testStore(t)

@@ -10,7 +10,14 @@ export type EventOnly = {
   daily: Record<number, number>
   breakdown: { browser: string; version: string; count: number }[]
 }
+export type FunnelStats = {
+  id: string
+  now: ReturnType<typeof summary> & { pending: number }
+  stages: { n: number; last: number }[]
+  losses: ReturnType<typeof group>
+}
 type Report = {
+  funnels?: FunnelStats[]
   anonymous?: EventOnly[]
   end: number
   available: string[] | null
@@ -46,6 +53,7 @@ export function useReport(page: Ref<string>, project: Ref<string>, span: Ref<num
     })
     if (includeToday.value) params.set('includeToday', '1')
     for (const key of [
+      'funnel',
       'browser',
       'input',
       'version',

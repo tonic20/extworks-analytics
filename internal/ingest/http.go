@@ -95,6 +95,13 @@ func Controlled(s Store, options Options) http.Handler {
 		if public && !b.acceptsOrigin(r.Header.Get("Origin"), p.Settings) {
 			return c.NoContent(403)
 		}
+		if public {
+			for _, event := range b.Events {
+				if p.Events[event.Name].ServerOnly {
+					return c.NoContent(403)
+				}
+			}
+		}
 		b.Project = p.ID
 		if b.Validate(time.Now(), p.Settings) != nil {
 			return c.JSON(http.StatusBadRequest, map[string]string{"error": "invalid_batch"})

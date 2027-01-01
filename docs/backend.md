@@ -103,6 +103,22 @@ go test -race -count=1 ./...
 
 Database tests skip when `TEST_DATABASE_URL` is absent. Each creates and drops its own schema in the test database. Use a disposable database with schema creation privileges. Keep test credentials out of version control.
 
+## Multiple funnels
+
+Add funnels in project settings or supply a `funnels` array. Each entry has a local
+`id`, a display `name` and ordered `steps` drawn from the project's events. Optional
+fields are `error`, `stop`, `dimension`, `featureEvents`, `errorReasons` and `allTime`.
+The same event can advance multiple funnels in one flow. The primary goal drives retention.
+
+Send events once with the project key. Set `serverOnly: true` in an event rule to
+require the server endpoint and exclude installation IDs. Additional all-time funnels
+require server-only web events. Keep their steps and features registered to preserve
+them during cleanup. The primary funnel must be time-limited when adding other funnels.
+
+The dashboard shows every funnel together. Report responses include a `funnels` array
+with the additional funnel totals, stages and losses. Use `&funnel=welcome` for the
+details of the funnel with ID `welcome`.
+
 ## Migration lifecycle
 
 [db/migrations](../db/migrations) owns all schema changes. The embedded Goose provider applies numbered SQL in order under a PostgreSQL session lock. Versions 001, 002 and 003 create the event model, daily activity and standalone events. Version 004 optimizes report queries, 005 adds runtime project settings and web IDs, and 006 introduces owner sessions. Migration 007 replaces the owner session table for SCS. This signs out existing browsers once. Stop the old application before migrating because the session schemas are incompatible. River then runs its own versioned migrations through `rivermigrate`. Repeating `analytics migrate` is safe.

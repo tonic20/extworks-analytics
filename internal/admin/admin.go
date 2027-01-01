@@ -51,6 +51,11 @@ func (s *Site) report(c *echo.Context) error {
 	if err != nil {
 		return c.String(http.StatusServiceUnavailable, "Project unavailable")
 	}
+	funnel, found := p.Funnel(q.Get("funnel"))
+	if !found {
+		return c.String(http.StatusBadRequest, "Unknown funnel")
+	}
+	p.Settings = funnel
 	if all && !p.AllTime {
 		return c.String(http.StatusBadRequest, "All-time reporting is disabled")
 	}

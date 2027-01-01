@@ -75,6 +75,10 @@ const manualFeatures = computed({
       : undefined
   },
 })
+function addFunnel() {
+  const funnels = (form.value.funnels ??= [])
+  funnels.push({ id: '', name: '', steps: ['', ''] })
+}
 async function save() {
   error.value = message.value = secret.value = ''
   busy.value = true
@@ -150,7 +154,8 @@ async function copy(value: string) {
 const snippet = computed(() => {
   const { publicKey, id, events, channels, origins, webRetention } = form.value
   const web = channels.includes('web') ? { origins, webRetention } : {}
-  return JSON.stringify({ project: publicKey, projectId: id, ...web, events }, null, 2)
+  const client = Object.fromEntries(Object.entries(events).filter(([, rule]) => !rule.serverOnly))
+  return JSON.stringify({ project: publicKey, projectId: id, ...web, events: client }, null, 2)
 })
 function selectProject(p: Project) {
   router.replace({ path: '/projects', query: { project: p.id } })
@@ -310,8 +315,79 @@ function dashboard() {
                 </button>
               </template>
             </fieldset>
+            <fieldset v-if="!form.allTime" class="features">
+              <legend>Additional funnels</legend>
+              <small
+                >Reuse registered events in any number of steps across funnels. Every funnel appears in
+                the project report.</small
+              >
+              <details
+                v-for="(f, i) in form.funnels"
+                :key="i"
+                :open="!form.revision || i >= (selected?.funnels?.length ?? 0)"
+              >
+                <summary>{{ f.name || 'New funnel' }}</summary>
+                <div class="paired">
+                  <label>Funnel name<input required maxlength="80" v-model.trim="f.name" /></label>
+                  <label
+                    >Funnel ID<input required pattern="[a-z][a-z0-9\-]{0,62}" v-model.trim="f.id"
+                  /></label>
+                </div>
+                <div class="row" v-for="(_, j) in f.steps" :key="j">
+                  <select required :aria-label="'Step ' + (j + 1)" v-model="f.steps[j]">
+                    <option disabled value="">Choose event</option>
+                    <option v-for="event in names" :key="event" :value="event">{{ event }}</option>
+                  </select>
+                  <button
+                    type="button"
+                    class="link"
+                    v-if="f.steps.length > 2"
+                    @click="f.steps.splice(j, 1)"
+                  >
+                    Remove step
+                  </button>
+                </div>
+                <button type="button" class="link" v-if="f.steps.length < 16" @click="f.steps.push('')">
+                  Add step
+                </button>
+                <div class="paired">
+                  <label
+                    >Error event<select v-model="f.error">
+                      <option value="">None</option>
+                      <option v-for="event in names" :key="event">{{ event }}</option>
+                    </select></label
+                  >
+                  <label
+                    >Stop event<select v-model="f.stop">
+                      <option value="">None</option>
+                      <option v-for="event in names" :key="event">{{ event }}</option>
+                    </select></label
+                  >
+                </div>
+                <label class="row"><input type="checkbox" v-model="f.allTime" />No deadline</label>
+                <small v-if="f.allTime"
+                  >Requires server-only web events. These steps and features are retained indefinitely.
+                  Removing them allows scheduled cleanup.</small
+                >
+                <button type="button" class="link" @click="form.funnels?.splice(i, 1)">
+                  Remove funnel
+                </button>
+              </details>
+              <button
+                type="button"
+                class="link"
+                v-if="(form.funnels?.length ?? 0) < 16"
+                @click="addFunnel"
+              >
+                Add funnel
+              </button>
+            </fieldset>
             <details>
               <summary>Event properties and breakdown</summary>
+              <small
+                >Set serverOnly to true on a rule to require the server key and exclude browser
+                IDs.</small
+              >
               <label
                 >Allowed property values (JSON)<textarea
                   v-model.trim="rules"

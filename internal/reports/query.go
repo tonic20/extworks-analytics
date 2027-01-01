@@ -91,7 +91,7 @@ func (r *Reader) Query(ctx context.Context, pool *pgxpool.Pool, key string, p co
 
 func (r *Reader) aggregate(ctx context.Context, pool *pgxpool.Pool, p contracts.Project, span int, q url.Values, now time.Time) (Report, error) {
 	filter := fmt.Sprintf("%s:%d:%d:%d:%q", p.ID, p.Revision, span, now.UTC().Truncate(Day).Unix(),
-		[]string{q.Get("browser"), q.Get("channel"), q.Get("version"), q.Get("input")})
+		[]string{p.FunnelID, q.Get("browser"), q.Get("channel"), q.Get("version"), q.Get("input")})
 	if q.Get("includeToday") == "1" {
 		filter += ":" + r.LiveVersion(p.ID, now)
 	}
@@ -125,7 +125,13 @@ func calculate(ctx context.Context, pool *pgxpool.Pool, p contracts.Project, spa
 	project := p.ID
 	end := reportEnd(now, q)
 	var first *time.Time
-	if err := pool.QueryRow(ctx, "SELECT min(occurred_at) FROM events WHERE project=$1", project).Scan(&first); err != nil {
+	query := "SELECT min(occurred_at) FROM events WHERE project=$1"
+	args := []any{project}
+	if p.FunnelID != "" || len(p.Funnels) > 0 {
+		query += " AND name=$2"
+		args = append(args, p.Steps[0])
+	}
+	if err := pool.QueryRow(ctx, query, args...).Scan(&first); err != nil {
 		return Report{}, err
 	}
 	days := rawDays(span, q)
@@ -148,7 +154,24 @@ func calculate(ctx context.Context, pool *pgxpool.Pool, p contracts.Project, spa
 		report.Prev = Stats{}
 		report.Previous = nil
 	}
-	if (p.Has("extension") || p.WebRetention) && !details {
+	if !details && len(p.Funnels) > 0 {
+		for _, f := range p.Funnels {
+			child := p
+			child.Settings, _ = p.Funnel(f.ID)
+			period := span
+			filters := q
+			if f.AllTime {
+				period = 0
+				filters = url.Values{"includeToday": {"1"}, "channel": q["channel"], "browser": q["browser"], "version": q["version"], "input": q["input"]}
+			}
+			result, err := calculate(ctx, pool, child, period, filters, now, false)
+			if err != nil {
+				return Report{}, err
+			}
+			report.Funnels = append(report.Funnels, FunnelSummary{ID: f.ID, Now: result.Now, Stages: result.Stages, Losses: result.Losses})
+		}
+	}
+	if p.FunnelID == "" && (p.Has("extension") || p.WebRetention) && !details {
 		activity, err := Retention(ctx, pool, p.Settings, span, end, q, attempts)
 		if err != nil {
 			return Report{}, err

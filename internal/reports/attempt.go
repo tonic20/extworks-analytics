@@ -95,6 +95,10 @@ func Load(ctx context.Context, pool *pgxpool.Pool, f contracts.Settings, from, u
 	if limit := until.Add(Window); !f.AllTime && limit.Before(through) {
 		through = limit
 	}
+	var names []string
+	if f.AllTime && f.FunnelID != "" {
+		names = (contracts.Funnel{Steps: f.Steps, Error: f.Error, Stop: f.Stop, Dimension: f.Dimension, FeatureEvents: f.FeatureEvents}).Names()
+	}
 	rows, err := pool.Query(ctx, `SELECT e.flow_id::text, f.channel,f.browser,coalesce(f.version,''),coalesce(f.installation_id::text,''),
  e.occurred_at,e.name,
  (e.name=$2 AND (e.seq=1 OR NOT EXISTS (
@@ -103,7 +107,8 @@ func Load(ctx context.Context, pool *pgxpool.Pool, f contracts.Settings, from, u
  CASE WHEN e.props='{}' THEN '' ELSE coalesce(jsonb_path_query_first(e.props,'$.*') #>> '{}','') END
  FROM events e JOIN flows f USING(project,flow_id)
  WHERE e.project=$1 AND e.occurred_at >= $3 AND e.occurred_at <= $4
- ORDER BY e.flow_id,e.seq`, f.ID, f.Steps[0], from, through)
+ AND ($5::text[] IS NULL OR e.name=ANY($5))
+ ORDER BY e.flow_id,e.seq`, f.ID, f.Steps[0], from, through, names)
 	if err != nil {
 		return nil, err
 	}

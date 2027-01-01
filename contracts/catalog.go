@@ -16,10 +16,11 @@ import (
 )
 
 type Property struct {
-	Key      string   `json:"key,omitempty"`
-	Values   []string `json:"values,omitempty"`
-	Required bool     `json:"required,omitempty"`
-	Source   string   `json:"source,omitempty"`
+	ServerOnly bool     `json:"serverOnly,omitempty"`
+	Key        string   `json:"key,omitempty"`
+	Values     []string `json:"values,omitempty"`
+	Required   bool     `json:"required,omitempty"`
+	Source     string   `json:"source,omitempty"`
 }
 
 type ErrorDisplay struct {
@@ -46,6 +47,74 @@ type Settings struct {
 	// Report metadata never changes the event contract or the SDK configuration.
 	EventLabels  map[string]string       `json:"eventLabels,omitempty"`
 	ErrorReasons map[string]ErrorDisplay `json:"errorReasons,omitempty"`
+	Funnels      []Funnel                `json:"funnels,omitempty"`
+	FunnelID     string                  `json:"-"`
+}
+
+// Funnel is a report definition. The same project event may be a step in several funnels.
+type Funnel struct {
+	ID            string                  `json:"id"`
+	Name          string                  `json:"name"`
+	Steps         []string                `json:"steps"`
+	Error         string                  `json:"error,omitempty"`
+	Stop          string                  `json:"stop,omitempty"`
+	AllTime       bool                    `json:"allTime,omitempty"`
+	Dimension     string                  `json:"dimension,omitempty"`
+	FeatureEvents []string                `json:"featureEvents,omitzero"`
+	ErrorReasons  map[string]ErrorDisplay `json:"errorReasons,omitempty"`
+}
+
+func (f Funnel) Names() []string {
+	names := append(slices.Clone(f.Steps), f.FeatureEvents...)
+	for _, event := range []string{f.Error, f.Stop, f.Dimension} {
+		if event != "" {
+			names = append(names, event)
+		}
+	}
+	return names
+}
+
+func (p Settings) Funnel(id string) (Settings, bool) {
+	if id == "" {
+		return p, true
+	}
+	for _, f := range p.Funnels {
+		if f.ID == id {
+			p.Steps, p.Stop, p.Error, p.AllTime = f.Steps, f.Stop, f.Error, f.AllTime
+			p.Dimension, p.FeatureEvents, p.ErrorReasons = f.Dimension, f.FeatureEvents, f.ErrorReasons
+			p.FunnelID, p.Funnels, p.WebRetention = id, nil, false
+			if f.AllTime {
+				p.Channels = []string{"web"}
+			}
+			return p, true
+		}
+	}
+	return Settings{}, false
+}
+
+func (p Settings) validateFunnels() error {
+	if len(p.Funnels) > 16 || p.AllTime {
+		return errors.New("use up to 16 additional funnels with a time-limited primary funnel")
+	}
+	ids := map[string]bool{}
+	for _, f := range p.Funnels {
+		if ids[f.ID] || !slug.MatchString(f.ID) || !validLabel(f.Name) || f.Name == "" {
+			return errors.New("each funnel needs a unique lowercase ID and a display name")
+		}
+		ids[f.ID] = true
+		selected, _ := p.Funnel(f.ID)
+		if err := selected.Validate(); err != nil {
+			return err
+		}
+		if f.AllTime {
+			for _, name := range f.Names() {
+				if !p.Has("web") || !p.Events[name].ServerOnly {
+					return errors.New("all-time steps and features require server-only web events")
+				}
+			}
+		}
+	}
+	return nil
 }
 
 func validLabel(s string) bool {
@@ -183,7 +252,7 @@ func (p Settings) Validate() error {
 		if !token.MatchString(name) || name == "constructor" {
 			return errors.New("use lowercase event names with underscores")
 		}
-		if rule.Source != "" && !slices.Contains(p.Events[p.Steps[0]].Values, rule.Source) {
+		if p.FunnelID == "" && rule.Source != "" && !slices.Contains(p.Events[p.Steps[0]].Values, rule.Source) {
 			return errors.New("unknown event source")
 		}
 		if rule.Key == "" && !rule.Required && len(rule.Values) == 0 {
@@ -196,6 +265,11 @@ func (p Settings) Validate() error {
 			if !value.MatchString(v) {
 				return errors.New("invalid property value")
 			}
+		}
+	}
+	if len(p.Funnels) > 0 {
+		if err := p.validateFunnels(); err != nil {
+			return err
 		}
 	}
 	return p.validateLabels()
