@@ -44,6 +44,19 @@ Wait for the migration service to exit successfully and the proxy to obtain cert
 
 Monitor raw event age, stale flows, activity refresh time, queue failures, database growth, report latency and HTTP 429 and 5xx rates. Each hourly cleanup removes up to 5,000 rows per raw table. Check the cleanup backlog before traffic reaches 120,000 expired rows per table per day. Verify HTTPS redirects, certificate renewal and log redaction on the proxy.
 
+## Optional deployment notifications
+
+To send a push when a production release finishes, set `NTFY_TOPIC` to an HTTPS topic URL on the deployment machine. You can also store the URL in `~/.config/deploy-notifications/topic` with mode `0600`. Keep it out of Git and the application containers. Set `NTFY_TOPIC=` to silence one run.
+
+In a production deployment script running from the repository root, install this exit trap before building the image. Include readiness checks in the script so a failed check reports a failed release.
+
+```sh
+set -eu
+trap 'sh ops/production/notify-deploy.sh "Extworks Analytics" "$?" "${revision:-}" || true' EXIT
+```
+
+The [notification script](../ops/production/notify-deploy.sh) preserves the deployment result if ntfy is unavailable. Check the live version before retrying a failed deployment.
+
 ## Backup and rollback
 
 Manage PostgreSQL backups separately from application deployments. Verify the latest backup and test restores regularly. Preserve the original Compose files, volume and bind-mounted initialization file for the existing database.
