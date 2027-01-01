@@ -129,8 +129,12 @@ func Load(ctx context.Context, pool *pgxpool.Pool, f contracts.Settings, from, u
 			if d.Channel == "Web" && !f.WebRetention {
 				installation = ""
 			}
-			if f.Events[name].Key != "" {
+			// A secondary funnel can start at a mode-specific action without
+			// repeating the primary start's source property.
+			if rule := f.Events[name]; rule.Key != "" {
 				d.Input = display(prop)
+			} else if f.FunnelID != "" && rule.Source != "" {
+				d.Input = display(rule.Source)
 			}
 			start := when.UTC()
 			out = append(out, Attempt{Dimensions: d, ID: id, Installation: installation, Start: start, Time: start.UnixMilli(), Day: int(start.Truncate(Day).Sub(until.Truncate(Day))/Day) + 1, Status: Pending, Timeline: make([]Step, 0, len(f.Steps))})

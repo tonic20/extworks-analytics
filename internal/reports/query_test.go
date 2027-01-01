@@ -11,6 +11,41 @@ import (
 	"github.com/tonic20/extworks-analytics/internal/testdb"
 )
 
+func TestSecondaryFunnelWithFixedSource(t *testing.T) {
+	ctx, pool := t.Context(), testdb.Pool(t)
+	if err := migrations.Up(ctx, pool); err != nil {
+		t.Fatal(err)
+	}
+	p := contracts.Project{Settings: contracts.Settings{
+		ID: "sample", Name: "Sample", Channels: []string{"web"},
+		Steps: []string{"requested", "ready"},
+		Events: map[string]contracts.Property{
+			"requested": {Key: "mode", Values: []string{"edit", "preview"}},
+			"ready":     {}, "edit_opened": {Source: "edit"}, "saved": {Source: "edit"},
+			"preview_opened": {Source: "preview"},
+		},
+		Funnels: []contracts.Funnel{{ID: "edit", Name: "Edit", Steps: []string{"edit_opened", "saved"}}},
+	}}
+	if err := p.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().UTC().Truncate(Day).Add(time.Hour)
+	_, err := pool.Exec(ctx, `WITH attempt AS (
+ INSERT INTO flows(project,flow_id,channel,browser) VALUES ('sample',gen_random_uuid(),'web','other') RETURNING *)
+ INSERT INTO events(project,event_id,flow_id,seq,occurred_at,name,props)
+ SELECT project,gen_random_uuid(),flow_id,i,$1,name,'{}' FROM attempt
+ CROSS JOIN unnest(ARRAY['edit_opened','saved','preview_opened']) WITH ORDINALITY AS steps(name,i)`, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p.Settings, _ = p.Funnel("edit")
+	var reader Reader
+	report, err := reader.Query(ctx, pool, "events", p, 7, url.Values{"includeToday": {"1"}}, now)
+	if err != nil || report.Now.G != 1 || report.Eligible["Edit"] != 1 || len(report.Events) != 2 {
+		t.Fatal(err, report.Now, report.Eligible, report.Events)
+	}
+}
+
 func TestReportCache(t *testing.T) {
 	ctx, pool := t.Context(), testdb.Pool(t)
 	if err := migrations.Up(ctx, pool); err != nil {

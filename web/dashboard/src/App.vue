@@ -75,7 +75,11 @@ const config = computed<Project>(() => {
 })
 const hasExtension = computed(() => config.value.channels.includes('extension'))
 const canRetain = computed(() => !funnel.value && (hasExtension.value || config.value.webRetention))
-const sourceRule = computed(() => config.value.events[config.value.steps[0]] ?? {})
+const sourceRule = computed(() => {
+  const rule = config.value.events[config.value.steps[0]] ?? {}
+  if (funnel.value && !rule.key && rule.source) return { key: 'source', values: [rule.source] }
+  return rule
+})
 const nav = computed(() =>
   [
     { id: 'overview', label: 'Overview', icon: LayoutDashboard },
