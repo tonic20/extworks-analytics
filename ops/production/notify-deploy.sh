@@ -1,5 +1,5 @@
 #!/bin/sh
-# Usage: sh notify-deploy.sh SITE EXIT_STATUS [KAMAL_VERSION]
+# Usage: sh notify-deploy.sh SITE EXIT_STATUS [REVISION]
 # Read the URL only on the deploy machine. An explicit NTFY_TOPIC= opts out.
 if [ "${NTFY_TOPIC+set}" != set ]; then
   file="${HOME:-}/.config/deploy-notifications/topic"
@@ -11,11 +11,18 @@ case "$NTFY_TOPIC" in
   *) exit 0 ;;
 esac
 
-version=${3:-$(git rev-parse --short HEAD 2>/dev/null || echo unknown)}
 if [ "$2" = 0 ]; then
   title="$1 deployed"
   tag=rocket
-  message="Version $version deployed to production."
+  revision=${3:-${DEPLOY_SHA:-$(git rev-parse --verify HEAD 2>/dev/null || true)}}
+  case "$revision" in
+    ''|unknown) message="Deployed to production." ;;
+    *)
+      # Shorten Git IDs only in the push. Keep custom release tags intact.
+      version=$(printf '%s' "$revision" | sed -E 's/^([[:xdigit:]]{7})[[:xdigit:]]+/\1/')
+      message="Version $version deployed to production."
+      ;;
+  esac
 else
   title="$1 deploy FAILED"
   tag=rotating_light
