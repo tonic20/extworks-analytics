@@ -60,3 +60,34 @@ func TestIconOrigin(t *testing.T) {
 		t.Fatal("unexpected site")
 	}
 }
+
+func TestProjectLabels(t *testing.T) {
+	p := Settings{
+		ID: "sample", Name: "Sample", Channels: []string{"web"}, Steps: []string{"open", "save"},
+		Error: "failed", Events: map[string]Property{"open": {}, "save": {}, "failed": {}},
+		EventLabels:  map[string]string{"open": "Open a draft"},
+		ErrorReasons: map[string]ErrorDisplay{"other": {Label: "Save failed", Category: "Storage"}},
+	}
+	if err := p.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	p.Events["failed"] = Property{Key: "cause", Values: []string{"full"}, Required: true}
+	if p.Validate() == nil {
+		t.Fatal("accepted a missing reason for a required property")
+	}
+	p.ErrorReasons = map[string]ErrorDisplay{"full": {Category: "Storage"}}
+	if err := p.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	for _, invalid := range []ErrorDisplay{{}, {Label: " "}, {Category: "two\nlines"}} {
+		p.ErrorReasons["full"] = invalid
+		if p.Validate() == nil {
+			t.Errorf("accepted invalid display settings %+v", invalid)
+		}
+	}
+	p.ErrorReasons = nil
+	p.EventLabels["unregistered"] = "Example"
+	if p.Validate() == nil {
+		t.Fatal("accepted label for unregistered event")
+	}
+}

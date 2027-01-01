@@ -43,7 +43,7 @@ const config = computed(() => {
                 '<br>' +
                 r.marker +
                 ' ' +
-                r.seriesName +
+                r.seriesName.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;') +
                 (p.series.find((s) => s.name === r.seriesName)?.previous
                   ? ' (' + label(day - p.days.length) + ')'
                   : '') +

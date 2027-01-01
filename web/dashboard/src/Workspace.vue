@@ -5,7 +5,7 @@ import App from './App.vue'
 import Projects from './Projects.vue'
 import { live } from './live'
 import { api, type Project } from './projects'
-import { samples } from './data'
+import { samples } from './demo'
 const route = useRoute()
 const projects = shallowRef<Project[]>(live ? [] : samples())
 const loading = ref(live),

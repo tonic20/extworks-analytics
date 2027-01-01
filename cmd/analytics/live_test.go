@@ -50,6 +50,11 @@ func TestLive(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	_, err = pool.Exec(ctx, `UPDATE projects SET settings = jsonb_set(settings, '{events,edit_failed}',
+ '{"key":"reason","values":["locked","full"]}') WHERE id='sample-editor'`)
+	if err != nil {
+		t.Fatal(err)
+	}
 	site := &admin.Site{Pool: pool, Owner: rand.Text() + rand.Text()}
 	server := httptest.NewServer(routes(site, ingest.Controlled(ingest.Store{Pool: pool}, ingest.Options{OnCommit: site.Reports.EventsChanged}), "", ""))
 	defer server.Close()

@@ -253,8 +253,8 @@ try {
   await extra.fill('export_completed\nexport_failed')
   await click('Create project')
   await text('Project keys')
-  assert.ok(await page.getByLabel('export_completed').isChecked())
-  assert.ok(!(await page.getByLabel('export_failed').isChecked()))
+  assert.ok(await page.getByRole('checkbox', { name: 'export_completed' }).isChecked())
+  assert.ok(!(await page.getByRole('checkbox', { name: 'export_failed' }).isChecked()))
   assert.equal(await page.getByLabel('Project website').inputValue(), 'https://brand.test')
   assert.equal(await page.getByLabel('Allowed origins').inputValue(), 'https://service.test')
   const publicKey = page.locator('.fields > code').first()
@@ -279,6 +279,63 @@ try {
   await text('Updated service')
   await click('View reports')
   await text('No attempts match')
+  for (const reason of ['locked', 'full']) {
+    const flow_id = randomUUID()
+    const occurred_at = new Date().toISOString()
+    const data = {
+      project: 'sample-editor',
+      channel: 'extension',
+      browser: 'chrome',
+      version: '1.2.3',
+      unlinked: true,
+      events: [
+        {
+          event_id: randomUUID(),
+          flow_id,
+          seq: 1,
+          occurred_at,
+          name: 'document_opened',
+          props: { input: 'file' },
+        },
+        { event_id: randomUUID(), flow_id, seq: 2, occurred_at, name: 'edit_failed', props: { reason } },
+      ],
+    }
+    const send = () => page.request.post(process.argv[2] + '/v1/events', { data })
+    assert.deepEqual(await (await send()).json(), { inserted: 2, duplicates: 0 })
+    assert.deepEqual(await (await send()).json(), { inserted: 0, duplicates: 2 })
+  }
+  await page.locator('.project').click()
+  await click('Sample Editor')
+  await page.locator('.big').last().waitFor()
+  assert.equal(await page.locator('.error-breakdown').count(), 0)
+  await click('Manage projects')
+  await page.getByText('Event display names', { exact: true }).click()
+  await page.getByLabel('Event name for document_opened').fill('Opened a draft')
+  await page.getByText('Error names and categories', { exact: true }).click()
+  await page.getByLabel('Error name for full').fill('Storage exhausted')
+  await page.getByLabel('Category for full').fill('Capacity')
+  await page.getByLabel('Category for locked').fill('Access')
+  await saveSettings()
+  assert.equal(await page.getByLabel('Category for full').inputValue(), 'Capacity')
+  assert.equal(await page.getByLabel('Event name for document_opened').inputValue(), 'Opened a draft')
+  await click('View reports')
+  await text('Opened a draft')
+  const breakdown = page.getByRole('region', { name: 'Error breakdown' })
+  await breakdown.waitFor()
+  assert.equal(await page.locator('.big').last().innerText(), '100.0%')
+  assert.deepEqual(await breakdown.locator('summary strong').allTextContents(), ['50.0%', '50.0%'])
+  await page.setViewportSize({ width: 375, height: 850 })
+  await breakdown.getByText('Capacity').click()
+  await page.waitForFunction(() => document.documentElement.scrollWidth === 375)
+  await breakdown.getByText('Storage exhausted').click()
+  await page.locator('tbody tr').first().waitFor()
+  assert.equal(await page.locator('tbody tr').count(), 1)
+  assert.match(page.url(), /reason=full/)
+  await page.locator('tbody tr').first().click()
+  await page.locator('.timeline').getByText('Storage exhausted').waitFor()
+  await page.locator('.timeline').getByText('Opened a draft').waitFor()
+  await page.keyboard.press('Escape')
+  await page.setViewportSize({ width: 1440, height: 900 })
   await click('Log out')
   await page.getByRole('link', { name: 'Log in' }).waitFor()
   assert.equal((await page.request.get(process.argv[2] + '/admin/api/reports/events')).status(), 401)

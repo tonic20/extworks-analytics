@@ -4,7 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { ArrowLeft, Plus, KeyRound, Settings2, Copy } from '@lucide/vue'
 import ProjectIcon from './ProjectIcon.vue'
 import LogoutForm from './LogoutForm.vue'
-import { api, blank, isAdditional, type Project, type Rule } from './projects'
+import { api, blank, isAdditional, reasonKeys, title, type Project, type Rule } from './projects'
 const props = defineProps<{ projects: Project[] }>()
 const emit = defineEmits<{ refresh: [] }>()
 const route = useRoute(),
@@ -13,6 +13,9 @@ const selected = computed(
   () => props.projects.find((p) => p.id === route.query.project) ?? props.projects[0],
 )
 const form = ref(blank())
+const eventLabels = ref<Record<string, string>>({})
+const reasonLabels = ref<Record<string, string>>({})
+const categories = ref<Record<string, string>>({})
 const origins = ref(''),
   steps = ref(''),
   extra = ref(''),
@@ -23,6 +26,10 @@ const busy = ref(false),
   secret = ref('')
 function edit(p: Project) {
   form.value = structuredClone(p)
+  eventLabels.value = { ...p.eventLabels }
+  const entries = Object.entries(p.errorReasons ?? {})
+  reasonLabels.value = Object.fromEntries(entries.map(([key, r]) => [key, r.label ?? '']))
+  categories.value = Object.fromEntries(entries.map(([key, r]) => [key, r.category ?? '']))
   origins.value = (p.origins || []).join('\n')
   steps.value = p.steps.join('\n')
   extra.value = Object.keys(p.events)
@@ -46,6 +53,18 @@ const names = computed(() => [
   ...new Set(
     [...split(extra.value), ...stepsList.value, form.value.error, form.value.stop].filter(Boolean),
   ),
+])
+const reasonOptions = computed(() => {
+  if (!form.value.error) return []
+  try {
+    const rule: Rule | undefined = JSON.parse(rules.value || '{}')[form.value.error]
+    return reasonKeys(rule)
+  } catch {
+    return []
+  }
+})
+const categoryOptions = computed(() => [
+  ...new Set(reasonOptions.value.map((k) => categories.value[k]).filter(Boolean)),
 ])
 const manualFeatures = computed({
   get: () => form.value.featureEvents !== undefined,
@@ -74,6 +93,16 @@ async function save() {
     )
     const data = {
       ...p,
+      eventLabels: Object.fromEntries(
+        names.value.filter((k) => eventLabels.value[k]).map((k) => [k, eventLabels.value[k]]),
+      ),
+      errorReasons: Object.fromEntries(
+        reasonOptions.value.flatMap((k) => {
+          const label = reasonLabels.value[k]
+          const category = categories.value[k]
+          return label || category ? [[k, { label, category }]] : []
+        }),
+      ),
       webRetention: p.channels.includes('web') && p.webRetention,
       origins: split(origins.value),
       steps: stepsList.value,
@@ -283,6 +312,48 @@ function dashboard() {
                   placeholder="Optional event with a property"
               /></label>
             </details>
+            <details v-if="names.length">
+              <summary>Event display names</summary>
+              <small>Optional names for reports. Event keys and SDK settings stay the same.</small>
+              <div v-for="name in names" :key="name" class="display-row">
+                <span>{{ name }}</span>
+                <input
+                  :aria-label="'Event name for ' + name"
+                  v-model.trim="eventLabels[name]"
+                  maxlength="80"
+                  :placeholder="title(name)"
+                />
+              </div>
+            </details>
+            <details v-if="form.error">
+              <summary>Error names and categories</summary>
+              <small
+                >Reasons come from the error event's allowed values. Group reasons by typing the same
+                category name. Leave all categories blank to hide the breakdown.</small
+              >
+              <datalist id="project-categories">
+                <option v-for="category in categoryOptions" :key="category" :value="category" />
+              </datalist>
+              <div v-for="reason in reasonOptions" :key="reason" class="display-row reason">
+                <span>{{ reason }}</span>
+                <label
+                  >Display name<input
+                    :aria-label="'Error name for ' + reason"
+                    v-model.trim="reasonLabels[reason]"
+                    maxlength="80"
+                    :placeholder="title(reason)"
+                /></label>
+                <label
+                  >Category<input
+                    :aria-label="'Category for ' + reason"
+                    v-model.trim="categories[reason]"
+                    maxlength="80"
+                    list="project-categories"
+                    placeholder="Optional"
+                /></label>
+              </div>
+              <small v-if="!reasonOptions.length">Check the event properties above.</small>
+            </details>
             <div class="between">
               <button class="btn primary" :disabled="busy">
                 {{ form.revision ? 'Save settings' : 'Create project' }}
@@ -484,6 +555,24 @@ details[open] summary {
 details label + label {
   margin-top: 12px;
 }
+.display-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr);
+  gap: 10px;
+  margin-top: 12px;
+  align-items: center;
+}
+.display-row.reason {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.display-row span {
+  font: 13px monospace;
+  overflow-wrap: anywhere;
+}
+.display-row label {
+  margin: 0;
+  font-size: 13px;
+}
 .danger,
 .problem {
   color: var(--coral);
@@ -506,6 +595,8 @@ details label + label {
 }
 @media (max-width: 700px) {
   .settings-grid,
+  .display-row,
+  .display-row.reason,
   .paired {
     grid-template-columns: 1fr;
   }

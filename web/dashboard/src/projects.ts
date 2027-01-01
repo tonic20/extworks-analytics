@@ -1,4 +1,5 @@
 export type Rule = { key?: string; values?: string[]; required?: boolean; source?: string }
+export type ErrorDisplay = { label?: string; category?: string }
 export type Project = {
   id: string
   name: string
@@ -12,6 +13,8 @@ export type Project = {
   stop: string
   dimension?: string
   featureEvents?: string[]
+  eventLabels?: Record<string, string>
+  errorReasons?: Record<string, ErrorDisplay>
   events: Record<string, Rule>
   publicKey: string
   hasSecret: boolean
@@ -61,3 +64,17 @@ export async function api(path = '', data?: unknown) {
 }
 export const title = (key: string) =>
   key?.replaceAll('_', ' ').replace(/^./, (s) => s.toUpperCase()) || ''
+
+export function eventLabel(p: Project, key: string) {
+  return p.eventLabels && Object.hasOwn(p.eventLabels, key) ? p.eventLabels[key] : title(key)
+}
+
+export function reasonLabel(p: Project, key: string, failure = true) {
+  if (!failure && key === 'short') return 'Ended before goal'
+  if (!failure && key === 'unknown') return 'No further event'
+  return p.errorReasons?.[key]?.label || title(key)
+}
+
+export function reasonKeys(rule: Rule | undefined) {
+  return [...new Set([...(rule?.values ?? []), ...(rule?.required ? [] : ['other'])])]
+}

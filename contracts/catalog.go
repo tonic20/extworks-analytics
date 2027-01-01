@@ -8,6 +8,8 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -18,6 +20,11 @@ type Property struct {
 	Values   []string `json:"values,omitempty"`
 	Required bool     `json:"required,omitempty"`
 	Source   string   `json:"source,omitempty"`
+}
+
+type ErrorDisplay struct {
+	Label    string `json:"label,omitempty"`
+	Category string `json:"category,omitempty"`
 }
 
 type Settings struct {
@@ -35,6 +42,33 @@ type Settings struct {
 	Events       map[string]Property `json:"events"`
 	// A missing selection uses all additional events. An empty selection hides the card.
 	FeatureEvents []string `json:"featureEvents,omitzero"`
+	// Report metadata never changes the event contract or the SDK configuration.
+	EventLabels  map[string]string       `json:"eventLabels,omitempty"`
+	ErrorReasons map[string]ErrorDisplay `json:"errorReasons,omitempty"`
+}
+
+func validLabel(s string) bool {
+	return strings.TrimSpace(s) == s && utf8.RuneCountInString(s) <= 80 && !strings.ContainsFunc(s, unicode.IsControl)
+}
+
+func (p Settings) validateLabels() error {
+	for key, label := range p.EventLabels {
+		if _, ok := p.Events[key]; !ok || label == "" || !validLabel(label) {
+			return errors.New("use a registered event and a display name of 1 to 80 characters")
+		}
+	}
+	rule := p.Events[p.Error]
+	for reason, display := range p.ErrorReasons {
+		// Reports group failures without a property under "other".
+		fallback := reason == "other" && !rule.Required
+		if p.Error == "" || (!fallback && !slices.Contains(rule.Values, reason)) {
+			return errors.New("error settings must refer to a reason on the error event")
+		}
+		if display == (ErrorDisplay{}) || !validLabel(display.Label) || !validLabel(display.Category) {
+			return errors.New("enter an error name or category with up to 80 characters per field")
+		}
+	}
+	return nil
 }
 
 type Project struct {
@@ -160,7 +194,7 @@ func (p Settings) Validate() error {
 			}
 		}
 	}
-	return nil
+	return p.validateLabels()
 }
 
 const columns = `settings,coalesce(public_key,''),server_hash,revision`

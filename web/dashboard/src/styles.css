@@ -397,6 +397,23 @@ select {
   padding: 23px 24px;
   min-width: 0;
 }
+.error-breakdown {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr));
+  gap: 16px 32px;
+  padding-block: 15px;
+}
+.error-breakdown summary {
+  cursor: pointer;
+  font-size: 13px;
+}
+.error-breakdown strong {
+  margin-left: 8px;
+  font-variant-numeric: tabular-nums;
+}
+.error-breakdown .listrow {
+  gap: 12px;
+}
 .kpi {
   padding: 18px 20px;
   position: relative;

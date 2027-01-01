@@ -31,6 +31,14 @@ Give each explicit retry a new flow. Automatic retries and reconnects continue t
 
 Filters apply to the selected project. Ranges include the current UTC day by default. Select **Today** to isolate it. Visible live reports check for changes every five seconds. Choose **Use complete days** to end a multi-day range on yesterday and enable comparisons when a baseline exists. A flow starts on its first start event and has a 30-minute completion window. Event sequence resolves delivery order. The first terminal outcome wins. Feature events within the window still count after success. An explicit stop is short, an unfinished attempt is pending until timeout and then unknown. Repeated events increase counts but reach counts each eligible attempt once.
 
+### Report labels and error categories
+
+Open **Manage projects** and select a project. Under **Event display names**, give registered events readable names. Event keys stay the same in filters, stored events and the SDK configuration.
+
+Under **Error names and categories**, enter a display name and category for each allowed value of the error event. For example, assign `full` and `quota` to **Storage** and `locked` to **Access**. Errors with no property use `other`. Each project has its own names and categories. Save to apply changes to past and future reports.
+
+Overview divides explicit failures by attempts that are no longer pending. Short and unknown attempts stay in the denominator. Each category uses that same denominator. Expand a category and select a reason to inspect the matching journeys. Unassigned and historical reasons appear under **Uncategorized**. Leave every category blank to hide this breakdown. A blank name uses the event or reason key with spaces in place of underscores.
+
 ### Feature usage
 
 On **Events**, use **Add event** or check rows to compare daily counts on one chart. Click an event name to show it alone. The URL preserves the selection. Each legend total covers the selected period.

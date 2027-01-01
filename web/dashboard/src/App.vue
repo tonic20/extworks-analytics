@@ -31,9 +31,7 @@ import {
   label,
   number,
   percent,
-  versions,
-  reasons,
-  generate,
+  errorBreakdown,
   select,
   summary,
   daily,
@@ -50,7 +48,8 @@ import EventReport from './EventReport.vue'
 import Retention from './Retention.vue'
 import { retention } from './retention'
 import LogoutForm from './LogoutForm.vue'
-import { isAdditional, title, type Project } from './projects'
+import { generate, versions } from './demo'
+import { eventLabel, reasonLabel, isAdditional, title, type Project } from './projects'
 import { Settings2 } from '@lucide/vue'
 const props = defineProps<{ catalog: Project[] }>()
 const config = computed(() => props.catalog.find((p) => p.id === read('project')) ?? props.catalog[0])
@@ -75,7 +74,9 @@ const route = useRoute(),
 const read = (k: string) => (typeof route.query[k] === 'string' ? (route.query[k] as string) : '')
 const current = computed(() => nav.value.find((n) => n.id === route.params.page) || nav.value[0])
 const page = computed(() => current.value.id)
-const goal = computed(() => title(config.value.steps.at(-1)!))
+const eventName = (key: string) => eventLabel(config.value, key)
+const errorName = (key: string, failure = true) => reasonLabel(config.value, key, failure)
+const goal = computed(() => eventName(config.value.steps.at(-1)!))
 const projectName = computed(() => config.value.name)
 const menu = ref(''),
   mobile = ref(false),
@@ -263,7 +264,7 @@ const stages = computed(() =>
   config.value.steps.map((key, i) => {
     const n = report.value?.stages[i]?.n ?? data.value.filter((f) => f.stage > i).length
     const last = report.value?.stages[i]?.last ?? data.value.filter((f) => f.stage === i + 1).length
-    return { name: title(key), n, last }
+    return { name: eventName(key), n, last }
   }),
 )
 const losses = computed(
@@ -273,6 +274,9 @@ const losses = computed(
       data.value.filter((f) => f.reason),
       'reason',
     ),
+)
+const errorGroups = computed(() =>
+  errorBreakdown(config.value.errorReasons, losses.value, report.value?.now ?? now.value),
 )
 const allEvents = computed(() => report.value?.events ?? events(data.value, span.value))
 const usage = computed(() =>
@@ -325,8 +329,11 @@ const choices = computed(
 const detailLabels = computed(() => ({
   day: read('day') ? label(+read('day')) : '',
   stage: read('stage') ? 'Last step: ' + (stages.value[+read('stage') - 1]?.name || '') : '',
-  event: title(read('event')),
-  reason: reasons[read('reason')] || title(read('reason')),
+  event: eventName(read('event')),
+  reason: errorName(
+    read('reason'),
+    read('status') === 'Error' || !!losses.value.find((s) => s.name === read('reason'))?.e,
+  ),
   choice: read('choice'),
 }))
 const journeys = computed(
@@ -376,8 +383,8 @@ function timeline(f: Flow) {
       prop:
         key === config.value.dimension
           ? f.choice
-          : key.endsWith('_failed')
-            ? reasons[f.reason] || ''
+          : key === config.value.error
+            ? f.reason
             : !i
               ? f.input
               : '',
@@ -606,6 +613,25 @@ function download() {
         <template v-else>
           <template v-if="page === 'overview'">
             <Stats :partial="includeToday" :now="now" :prev="prev" :goal="goal" :days="history" />
+            <section v-if="errorGroups.length" class="card error-breakdown" aria-label="Error breakdown">
+              <details v-for="group in errorGroups" :key="group.label">
+                <summary>
+                  {{ group.label }} <strong>{{ group.rate }}</strong>
+                  <span class="muted">({{ number(group.count) }})</span>
+                </summary>
+                <p v-if="!group.count" class="muted small">No matching errors.</p>
+                <button
+                  v-for="row in group.rows"
+                  :key="row.name"
+                  class="listrow"
+                  @click="drill({ status: 'Error', reason: row.name })"
+                >
+                  <span>{{ errorName(row.name) }}</span>
+                  <strong>{{ number(row.e) }}</strong>
+                  <ChevronRight :size="14" />
+                </button>
+              </details>
+            </section>
             <Retention
               v-if="retentionScope"
               compact
@@ -655,7 +681,7 @@ function download() {
               <div class="fsteps">
                 <button
                   v-for="(s, i) in stages"
-                  :key="s.name"
+                  :key="config.steps[i]"
                   @click="page === 'overview' ? move({}, 'funnels') : drill({ stage: i + 1 })"
                 >
                   <div class="between">
@@ -723,7 +749,7 @@ function download() {
                 :key="s.name"
                 @click="drill({ reason: s.name })"
               >
-                <span>{{ reasons[s.name] || title(s.name) }}</span><strong>{{ number(s.n) }}</strong
+                <span>{{ errorName(s.name, !!s.e) }}</span><strong>{{ number(s.n) }}</strong
                 ><em>{{ percent(s.n, now.n - now.g) }}</em
                 ><ChevronRight />
               </button>
@@ -741,7 +767,7 @@ function download() {
               @click="move({ focus: e.key }, 'events')"
             >
               <span
-                >{{ title(e.key)
+                >{{ eventName(e.key)
                 }}{{
                   config.events[e.key]?.source ? ' · ' + config.events[e.key].source + ' only' : ''
                 }}</span
@@ -933,14 +959,14 @@ function download() {
           </p>
           <p>
             {{ active.status }}
-            {{ active.reason ? ' · ' + (reasons[active.reason] || title(active.reason)) : '' }}
+            {{ active.reason ? ' · ' + errorName(active.reason, active.status === 'Error') : '' }}
           </p>
           <hr />
           <div class="timeline" v-for="(step, i) in timeline(active)" :key="i">
             <small>+{{ step.sec }}s</small><i></i>
             <div>
-              <b>{{ title(step.key) }}</b><code>{{ step.key }}</code
-              ><span>{{ step.prop }}</span>
+              <b>{{ eventName(step.key) }}</b><code>{{ step.key }}</code
+              ><span>{{ step.key === config.error ? errorName(step.prop || 'other') : step.prop }}</span>
             </div>
           </div>
           <template v-if="active.installation || related.length">
@@ -977,15 +1003,19 @@ function download() {
           </p>
           <h3>Attempts</h3>
           <p>
-            Each attempt starts with {{ title(config.steps[0]) }}. One browser can start multiple
+            Each attempt starts with {{ eventName(config.steps[0]) }}. One browser can start multiple
             attempts.
           </p>
           <h3>Goal rate</h3>
           <p>Share of attempts completing the funnel through {{ goal }} within 30 minutes.</p>
           <h3>Error rate</h3>
           <p>
-            Share of attempts with an explicit failure before the goal. Missing steps are marked unknown
-            once the window closes.
+            Share of non-pending attempts with an explicit failure before the goal. Missing steps are
+            marked unknown once the window closes.
+            <template v-if="errorGroups.length">
+              Categories are defined in project settings. Each category uses the same denominator as the
+              overall error rate.
+            </template>
           </p>
           <h3>Changes</h3>
           <p>

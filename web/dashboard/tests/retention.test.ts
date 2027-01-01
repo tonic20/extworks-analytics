@@ -1,7 +1,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { retention } from '../src/retention.ts'
-import { generate, type Flow } from '../src/data.ts'
+import { generate } from '../src/demo.ts'
+import { type Flow } from '../src/data.ts'
 
 function goal(installation: string, day: number, version = '1.0', extra: Partial<Flow> = {}): Flow {
   return {

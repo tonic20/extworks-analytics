@@ -4,7 +4,7 @@ import { ChevronRight, Search, X } from '@lucide/vue'
 import { Trend } from './chart'
 import { number, percent, type events } from './data'
 import type { EventOnly } from './live'
-import { title, type Project } from './projects'
+import { eventLabel, title, type Project } from './projects'
 
 const p = defineProps<{
   events: ReturnType<typeof events>
@@ -25,11 +25,11 @@ const emit = defineEmits<{
 // A name can be registered for both attempts and standalone delivery.
 const rows = computed(() =>
   [
-    ...p.events.map((e) => ({ ...e, id: e.key, name: title(e.key), breakdown: null })),
+    ...p.events.map((e) => ({ ...e, id: e.key, name: eventLabel(p.config, e.key), breakdown: null })),
     ...p.anonymous.map((e) => ({
       id: 'only:' + e.name,
       key: e.name,
-      name: title(e.name) + ' · Event-only',
+      name: eventLabel(p.config, e.name) + ' · Event-only',
       daily: p.days.map((_, i) => e.daily[i] ?? 0),
       count: e.count,
       reach: null,
