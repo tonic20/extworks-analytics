@@ -232,6 +232,8 @@ func TestRuntimeProjects(t *testing.T) {
 		t.Fatal("credential leak")
 	}
 	send(issued.Secret, "", 200)
+	call("POST", "/v1/server/events", strings.Replace(batch, "{", `{"project":"draft",`, 1), "", issued.Secret, 200)
+	call("POST", "/v1/server/events", strings.Replace(batch, "{", `{"project":"other",`, 1), "", issued.Secret, 403)
 	rotate("revoke-server", 3)
 	send(issued.Secret, "", 401)
 	post(root, strings.Replace(settings, `"enabled":true`, `"enabled":false,"revision":4`, 1), 200)
