@@ -18,10 +18,11 @@ import (
 )
 
 type Site struct {
-	Pool    *pgxpool.Pool
-	Owner   string
-	Reports reports.Reader
-	Agents  *access.Store
+	Pool       *pgxpool.Pool
+	Owner      string
+	Reports    reports.Reader
+	Agents     *access.Store
+	MCPCatalog func() ([]byte, error)
 }
 
 func (s *Site) report(c *echo.Context) error {

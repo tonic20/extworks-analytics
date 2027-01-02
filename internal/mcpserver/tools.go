@@ -52,6 +52,8 @@ type listInput struct {
 
 var commands = map[string]string{"create_project": "create", "update_project": "update", "change_project_key": "key"}
 
+const identifierScope = "identifiers:read"
+
 func writing(name string) bool { return commands[name] != "" || name == "preview_project" }
 func permissions(name, op string) []string {
 	switch name {
@@ -368,7 +370,7 @@ func getProject(ctx context.Context, c *call, in projectInput) (any, error) {
 	return object{"collectorUrl": c.collector, "enabled": p.Enabled, "revision": p.Revision, "config": config}, nil
 }
 func queryData(ctx context.Context, c *call, in datasets.Query) (any, error) {
-	if in.Identifiers && !c.g.Has("identifiers:read") {
+	if in.Identifiers && !c.g.Has(identifierScope) {
 		return nil, access.Denied
 	}
 	if _, err := c.project(ctx, in.ProjectID); err != nil {

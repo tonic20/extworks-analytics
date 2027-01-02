@@ -16,6 +16,7 @@ import {
   ArrowUpRight,
   BookOpen,
   FileCode2,
+  Cable,
   Moon,
   Sun,
   Check,
@@ -513,6 +514,7 @@ function download() {
         </button>
         <button @click="guide = true"><BookOpen />Metric guide</button>
         <a v-if="live" href="/admin/docs" target="_blank" rel="noopener"><FileCode2 />API docs</a>
+        <a v-if="live" href="/admin/docs/mcp" target="_blank" rel="noopener"><Cable />MCP docs</a>
         <button @click="dark = !dark">
           <component :is="dark ? Sun : Moon" />{{ dark ? 'Light mode' : 'Dark mode' }}
         </button>

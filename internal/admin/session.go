@@ -93,6 +93,27 @@ func (s *Site) Handler(secure bool) http.Handler {
 		c.Response().Header().Set("X-Content-Type-Options", "nosniff")
 		return c.Blob(http.StatusOK, "application/yaml", openAPI)
 	})
+	private.Match(get, "/docs/mcp", func(c *echo.Context) error {
+		mode, endpoint := "off", ""
+		if s.Agents != nil {
+			mode, endpoint = "token", s.Agents.Resource
+			if s.Agents.Issuer != "" {
+				mode = "oauth"
+			}
+		}
+		return web.MCPDocs(c.Response(), mode, endpoint)
+	})
+	private.Match(get, "/mcp.json", func(c *echo.Context) error {
+		if s.MCPCatalog == nil {
+			return echo.ErrServiceUnavailable
+		}
+		doc, err := s.MCPCatalog()
+		if err != nil {
+			return echo.ErrServiceUnavailable
+		}
+		c.Response().Header().Set("X-Content-Type-Options", "nosniff")
+		return c.JSONBlob(http.StatusOK, doc)
+	})
 	private.Match(get, "/api/projects", s.projects)
 	if s.Agents != nil {
 		private.Match(get, "/api/agents", s.agents)

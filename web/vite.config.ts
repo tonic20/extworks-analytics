@@ -50,6 +50,7 @@ export default defineConfig(({ mode }) => {
           login: 'login/index.html',
           dashboard: 'dashboard/index.html',
           apidocs: 'apidocs/index.html',
+          mcpdocs: 'mcpdocs/index.html',
         },
       },
     },

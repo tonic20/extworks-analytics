@@ -241,6 +241,22 @@ nav .selected:hover {
   margin-top: auto;
   padding-top: 32px;
 }
+@media (max-height: 800px) {
+  aside .sectionLabel {
+    margin-top: 18px;
+  }
+  aside nav,
+  .navbottom {
+    gap: 2px;
+  }
+  .navbottom {
+    padding-top: 16px;
+  }
+  aside nav button,
+  .navbottom :is(button, a) {
+    padding-block: 11px;
+  }
+}
 .demo {
   margin-top: 13px;
   padding: 20px 10px 0;

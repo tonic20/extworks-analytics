@@ -32,9 +32,9 @@ case "${1:-}" in
     go tool cover -func="$profile" | awk '
       /^total:/ {print; coverage = $3 + 0}
       END {if (coverage < 80) {print "Go statement coverage must reach 80%"; exit 1}}'
-    oxlint --deny-warnings ops/production/probe.mjs web/landing/javascript web/apidocs web/dashboard/src web/dashboard/tests web/vite.config.ts sdk/src sdk/tests
+    oxlint --deny-warnings ops/production/probe.mjs web/landing/javascript web/apidocs web/mcpdocs web/dashboard/src web/dashboard/tests web/vite.config.ts sdk/src sdk/tests
     web/node_modules/.bin/prettier --check --no-semi --single-quote --print-width 105 \
-      'web/landing/**/*.{html,css,js}' 'web/apidocs/*.{html,css,js}' 'web/login/*.{html,css}' 'web/dashboard/src/*.{ts,vue,css}' 'web/dashboard/tests/*.{ts,mjs}' sdk/src sdk/tests web/vite.config.ts ops/production/probe.mjs
+      'web/landing/**/*.{html,css,js}' 'web/apidocs/*.{html,css,js}' 'web/mcpdocs/*.{html,css,ts,vue}' 'web/login/*.{html,css}' 'web/dashboard/src/*.{ts,vue,css}' 'web/dashboard/tests/*.{ts,mjs}' sdk/src sdk/tests web/vite.config.ts ops/production/probe.mjs
     npm --prefix web test
     npm --prefix web run test:browser
     ;;

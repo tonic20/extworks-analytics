@@ -269,7 +269,7 @@ func (s *server) authorize(next http.Handler) http.Handler {
 		if msg.Method == "tools/call" {
 			required := permissions(name, msg.Params.Arguments.Operation)
 			if name == "query_data" && msg.Params.Arguments.IncludeInstallationID {
-				required = []string{"data:read", "identifiers:read"}
+				required = append(required, identifierScope)
 			}
 			if !g.Has(required...) {
 				w.Header().Set("WWW-Authenticate", `Bearer error="insufficient_scope", scope="`+strings.Join(required, " ")+`"`)

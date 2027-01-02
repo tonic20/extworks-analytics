@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -117,6 +118,13 @@ func TestDiscovery(t *testing.T) {
 	must(t, err)
 	if len(tools.Tools) != 11 {
 		t.Fatalf("tool count %d", len(tools.Tools))
+	}
+	catalog, err := Catalog()
+	must(t, err)
+	var published mcp.ListToolsResult
+	must(t, json.Unmarshal(catalog, &published))
+	if !reflect.DeepEqual(published.Tools, tools.Tools) {
+		t.Fatal("owner catalog differs from full-access tools/list")
 	}
 	for _, tool := range tools.Tools {
 		if tool.InputSchema == nil || tool.OutputSchema == nil || tool.Annotations == nil {

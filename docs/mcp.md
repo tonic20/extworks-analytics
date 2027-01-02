@@ -11,6 +11,14 @@ The Go service exposes an optional Streamable HTTP endpoint at `/mcp` on the das
 
 Full analytics access means every retained analytics dataset in an authorized project, including individual records, derived activity and dashboard reports. The owner can grant access to all projects. Agents can neither execute arbitrary SQL nor edit observations, run maintenance, manage credentials for other agents or delete projects. MCP sends no events. Product instrumentation still follows the [attempt rules](product-analytics.md#when-an-attempt-starts).
 
+## Browse the tool catalog
+
+Sign in and select **MCP docs** under **API docs** in the dashboard sidebar. The owner-only reference at `/admin/docs/mcp` supports search by tool and scope. Expand **Connect a client** for Codex and Claude Code setup instructions when MCP is enabled. The catalog remains available when agent access is off.
+
+**Download JSON** saves `/admin/mcp.json`. This is an Extworks export with server metadata and the full `tools/list` definitions, enriched with scope requirements and synthetic examples. Each example contains the call arguments and an excerpt of the result's `data` field. The output schema describes the shared `structuredContent` envelope. Individual agents discover only the tools their grant allows.
+
+The [catalog generator](../internal/mcpserver/catalog.go) uses the Go SDK to discover the registered tools in memory on first use. It requires no agent credentials, reads no project data and executes no tools. The process caches the result. When adding a tool, include an example in the generator. Tests check the example arguments against the generated schemas and compare the published definitions with full-access discovery.
+
 ## Architecture and component choices
 
 Keep both HTTP surfaces thin. Share the application logic and PostgreSQL pool with the dashboard. This keeps report definitions, key generation, validation and concurrency checks consistent. A separate service would need another authenticated API or duplicate those rules.

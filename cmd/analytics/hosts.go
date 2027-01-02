@@ -4,6 +4,7 @@ import (
 	"net"
 	"net/http"
 	"strings"
+	"sync"
 
 	"github.com/tonic20/extworks-analytics/internal/admin"
 	"github.com/tonic20/extworks-analytics/internal/mcpserver"
@@ -14,6 +15,7 @@ func routes(site *admin.Site, collector, agents http.Handler, webHost, apiHost s
 	siteMux := http.NewServeMux()
 	local := webHost == "" && apiHost == ""
 	web.Assets(siteMux)
+	site.MCPCatalog = sync.OnceValues(mcpserver.Catalog)
 	pages := site.Handler(!local)
 	siteMux.Handle("GET /{$}", pages)
 	siteMux.Handle("/admin/", pages)
