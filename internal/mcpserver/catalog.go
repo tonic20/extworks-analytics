@@ -88,8 +88,8 @@ var examples = map[string]example{
 		},
 	},
 	"get_report": {
-		reportInput{Selection: Selection{ProjectID: "sample-board", Days: 7}, Kind: "overview"},
-		object{"totals": object{"attempts": 40, "goals": 32, "errors": 2, "pending": 0, "denominator": 40, "goalPercent": 80, "errorPercent": 5}},
+		object{"projectId": "sample-board", "kind": "activity", "days": 7, "includeToday": true},
+		object{"days": []object{{"date": "2026-01-07", "web": 12, "mcp": 5, "combined": 15, "signed_in": 24, "anonymous": 3}}},
 	},
 	"list_journeys": {
 		journeyInput{Selection: Selection{ProjectID: "sample-board", Days: 7, Limit: 5}, Status: "goal"},

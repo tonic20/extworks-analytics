@@ -5,11 +5,12 @@ The Go service exposes an optional Streamable HTTP endpoint at `/mcp` on the das
 | Owner request | Agent workflow | Expected result |
 |---|---|---|
 | Find where conversion fell after a release | `list_projects` → `get_report` for versions and funnels → `list_journeys` | Rates with denominators, the largest loss and example timelines |
+| Count daily active accounts and MCP tool calls | `get_report` with `kind: "activity"` | Unique accounts across web and MCP, signed-in calls and anonymous calls |
 | Investigate events missing from a funnel | `get_project` → `query_data` for events and flows | Even events with no start, plus delivery and sequence information where collected |
 | Rename a step or add a funnel | `get_project` → `preview_project` → `update_project` | An explicit diff, impact on historical reports and a new revision |
 | Connect a new product | `preview_project` → `create_project` → `get_sdk_config` → `get_report` | Validated project, client configuration and a way to verify first traffic |
 
-Full analytics access means every retained analytics dataset in an authorized project, including individual records, derived activity and dashboard reports. The owner can grant access to all projects. Agents can neither execute arbitrary SQL nor edit observations, run maintenance, manage credentials for other agents or delete projects. MCP sends no events. Product instrumentation still follows the [attempt rules](product-analytics.md#when-an-attempt-starts).
+Full analytics access includes individual records in the listed datasets and dashboard reports for authorized projects. Account activity is available only as daily totals. The owner can grant access to all projects. Agents can neither execute arbitrary SQL nor edit observations, run maintenance, manage credentials for other agents or delete projects. MCP sends no events. Product instrumentation still follows the [attempt rules](product-analytics.md#when-an-attempt-starts).
 
 ## Browse the tool catalog
 
@@ -132,7 +133,8 @@ Both tools require `projectId`. Default to the primary funnel, 30 complete UTC d
 | `events` | Attempt counts, reach and daily series, separate event-only totals, daily series and browser/version sources |
 | `funnels` | Ordered stages, counts reaching and ending at each step, losses, reasons, categories and secondary funnel summaries with their effective ranges |
 | `versions` | Extension release totals, rates, daily series and available versions |
-| `retention` | Primary funnel only, where linkage is supported. DAU, WAU, MAU, frequency, daily trend, cohorts and D1/D3/D7/D14/D30 eligible and returned counts |
+| `retention` | Browser installation DAU, WAU, MAU, frequency, daily trend, cohorts and D1/D3/D7/D14/D30 eligible and returned counts on a linked primary funnel |
+| `activity` | Project-wide daily active accounts and MCP tool calls in `data.days`. Requires [server activity markers](backend.md#account-activity-and-mcp-calls). |
 | `daily` | Dated history as rows or `format: "csv"` using the existing CSV writer. Other kinds accept JSON only. |
 
 Use [the existing definitions](product-analytics.md) and [reader](../internal/reports/query.go). Express dates as UTC calendar dates, ranges as half-open intervals and percentages on a 0–100 scale. Preserve undefined rates and missing comparisons as null. A timed funnel excludes pending attempts from its rate denominator. An all-time funnel includes them. Live periods and 90-day periods have no previous comparison. Indicate the 30-second aggregate cache window separately from the response time. Never present it as a transaction snapshot.
@@ -153,6 +155,37 @@ Event-only rows have no journey or reach. They use occurrence day, while attempt
   }
 }
 ```
+
+### Account activity and MCP tool calls
+
+Use the existing `reports:read` grant for the selected project. The following
+call includes the current partial UTC day.
+
+```json
+{
+  "name": "get_report",
+  "arguments": {
+    "projectId": "sample-board",
+    "kind": "activity",
+    "days": 7,
+    "includeToday": true
+  }
+}
+```
+
+Each row in `structuredContent.data.days` matches the daily row from
+`GET /v1/reports/activity`. For example, two accounts used both channels on
+this date, so the 12 web accounts and 5 MCP accounts represent 15 distinct accounts.
+
+```json
+{"date": "2026-01-07", "web": 12, "mcp": 5, "combined": 15, "signed_in": 24, "anonymous": 3}
+```
+
+- `web`, `mcp` and `combined` count distinct active accounts per UTC day. An account can appear on multiple days. No account IDs are returned.
+- `signed_in` and `anonymous` count MCP tool calls, including repeated calls and failures. Anonymous calls do not contribute to active accounts.
+- Use 7, 30 (default) or 90 days. A single day requires `includeToday: true`. Omit `funnelId` and `filters`. The report supports JSON and optional pagination with `section: "days"`. All-time ranges and CSV are unavailable.
+- Totals are read at request time. The service retains 90 UTC dates including today. The requested range omits dates before the first retained observation and shows zeroes for later quiet days. An empty array means no retained observations through the end of the range.
+- For installation-level data, use `query_data` with `dataset: "activity"`. For browser cohorts, use `get_report` with `kind: "retention"`.
 
 ### Retained data and custom analysis
 

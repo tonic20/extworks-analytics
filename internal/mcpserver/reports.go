@@ -70,11 +70,12 @@ var badFilter = problem("invalid_filter", "Check filters, funnel, section and pa
 var badRange = problem("unsupported_range", "Use 7, 30 or 90 days. Today and all-time require includeToday.")
 
 type view struct {
-	p    contracts.Project
-	r    reports.Report
-	end  time.Time
-	pos  position
-	next func(position)
+	p        contracts.Project
+	r        reports.Report
+	accounts []reports.AccountDay
+	end      time.Time
+	pos      position
+	next     func(position)
 }
 
 func (c *call) read(ctx context.Context, sel Selection, kind string, j *journeyInput, query any) (view, error) {
@@ -86,6 +87,14 @@ func (c *call) read(ctx context.Context, sel Selection, kind string, j *journeyI
 	all := sel.Days == "all"
 	if sel.Days != nil {
 		n, _ = strconv.Atoi(fmt.Sprint(sel.Days))
+	}
+	if kind == "activity" {
+		if all {
+			return v, problem("unsupported_range", "Activity supports 7, 30 or 90 days, or 1 with includeToday")
+		}
+		if sel.Funnel != "" || sel.Filters != (Filters{}) || sel.Section != "" && sel.Section != "days" {
+			return v, badFilter
+		}
 	}
 	if all && !sel.Live {
 		return v, badRange
@@ -120,11 +129,19 @@ func (c *call) read(ctx context.Context, sel Selection, kind string, j *journeyI
 	}
 	m := c.out.Meta
 	m["until"], m["projectId"], m["revision"], m["filters"], m["funnelId"] = until.Format(time.DateOnly), p.ID, p.Revision, f, p.FunnelID
-	m["freshness"] = "Aggregate cached up to 30 seconds. Standalone counts read at request time."
+	m["includeToday"] = sel.Live
 	v.pos, v.next, err = c.page(query, sel.Cursor)
 	if err != nil {
 		return v, err
 	}
+	v.p, v.end = p, until.Add(-reports.Day)
+	if kind == "activity" {
+		m["from"] = until.AddDate(0, 0, -n).Format(time.DateOnly)
+		m["freshness"] = "Daily account and tool call totals read at request time."
+		v.accounts, err = reports.AccountActivity(ctx, c.store.Pool, p.ID, n, v.end)
+		return v, err
+	}
+	m["freshness"] = "Aggregate cached up to 30 seconds. Standalone counts read at request time."
 	if j != nil {
 		status, ok := map[string]string{"": "", "goal": reports.Goal, "short": reports.Short, "error": reports.Failure, "pending": reports.Pending, "unknown": reports.Unknown}[j.Status]
 		if !ok || j.Stage < 0 || j.Stage > len(p.Steps) {
@@ -161,8 +178,7 @@ func (c *call) read(ctx context.Context, sel Selection, kind string, j *journeyI
 		return v, err
 	}
 	m["from"] = until.AddDate(0, 0, -len(r.History)).Format(time.DateOnly)
-	m["includeToday"] = sel.Live
-	v.p, v.r, v.end = p, r, until.Add(-reports.Day)
+	v.r = r
 	return v, nil
 }
 
@@ -245,6 +261,8 @@ func report(ctx context.Context, c *call, in reportInput) (any, error) {
 	data := object{"since": r.Since}
 	collections := object{}
 	switch in.Kind {
+	case "activity":
+		return c.sections(v, sel, object{}, object{"days": v.accounts})
 	case "overview":
 		data["totals"] = stats(r.Now, p.AllTime)
 		data["previousTotals"] = nil

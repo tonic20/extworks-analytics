@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -173,6 +174,8 @@ func TestGrants(t *testing.T) {
 		t.Fatal("event-only traffic cannot be selected as a report channel")
 	}
 	s.call("get_report", object{"kind": "overview", "projectId": "sample-store"}, "project_not_found")
+	s.call("get_report", object{"kind": "activity", "projectId": "sample-store"}, "project_not_found")
+	s.call("get_report", object{"kind": "activity", "projectId": "sample-board"}, "")
 	s.call("get_project", object{"projectId": "sample-board", "extra": "untrusted"}, "invalid_filter")
 	s.call("query_data", object{}, "forbidden")
 	s.call("preview_project", object{"operation": "create"}, "forbidden")
@@ -201,6 +204,65 @@ func (s *testServer) fixtures() {
  INSERT INTO activations SELECT project,installation_id,current_date-1,browser,version,'Simple' FROM flows`)
 	must(s.t, err)
 }
+func TestAccountActivityReport(t *testing.T) {
+	s := setup(t)
+	s.fixtures() // Browser activity alone must not create active accounts.
+	const project = "sample-board"
+	request := object{"projectId": project, "kind": "activity"}
+	if days := data(s.call("get_report", request, ""))["days"]; !reflect.DeepEqual(days, []any{}) {
+		t.Fatal(days)
+	}
+	found := false
+	for _, item := range s.call("list_projects", object{}, "")["data"].([]any) {
+		if p := item.(object); p["id"] == project {
+			found = slices.Contains(p["reports"].([]any), any("activity"))
+		}
+	}
+	if !found {
+		t.Fatal("activity missing from project reports")
+	}
+	today := time.Now().UTC().Truncate(reports.Day)
+	first := today.Add(-2 * reports.Day)
+	_, err := s.Pool.Exec(t.Context(), `INSERT INTO account_activity(project,day,account_id,source)
+ SELECT 'sample-board',$1,id,source FROM (SELECT gen_random_uuid() AS id) a CROSS JOIN unnest(ARRAY['web','mcp']) source`, first)
+	must(t, err)
+	_, err = s.Pool.Exec(t.Context(), `INSERT INTO daily_tool_calls(project,day,signed_in,anonymous)
+ VALUES ('sample-board',$1,3,1),('sample-board',$2,0,2),('sample-store',$1,99,99)`, first, today)
+	must(t, err)
+	result := s.call("get_report", request, "")
+	meta := result["meta"].(object)
+	if meta["from"] != today.Add(-30*reports.Day).Format(time.DateOnly) || meta["until"] != today.Format(time.DateOnly) || meta["includeToday"] != false {
+		t.Fatal(meta)
+	}
+	check := func(response object, want []reports.AccountDay) {
+		t.Helper()
+		expected, err := json.Marshal(want)
+		must(t, err)
+		var rows []any
+		must(t, json.Unmarshal(expected, &rows))
+		if !reflect.DeepEqual(data(response)["days"], rows) {
+			t.Fatalf("got %v, want %s", data(response), expected)
+		}
+	}
+	history := []reports.AccountDay{
+		{Date: first.Format(time.DateOnly), Web: 1, MCP: 1, Combined: 1, SignedIn: 3, Anonymous: 1},
+		{Date: today.Add(-reports.Day).Format(time.DateOnly)},
+	}
+	check(result, history)
+	request["section"], request["limit"] = "days", 1
+	page := s.call("get_report", request, "")
+	check(page, history[:1])
+	request["cursor"] = cursor(page)
+	check(s.call("get_report", request, ""), history[1:])
+	live := object{"projectId": project, "kind": "activity", "includeToday": true, "days": 1}
+	check(s.call("get_report", live, ""), []reports.AccountDay{{Date: today.Format(time.DateOnly), Anonymous: 2}})
+	for key, value := range (object{"format": "csv", "funnelId": "other", "filters": object{"browser": "chrome"}, "section": "history"}) {
+		s.call("get_report", object{"projectId": project, "kind": "activity", key: value}, "invalid_filter")
+	}
+	live["days"] = "all"
+	s.call("get_report", live, "unsupported_range")
+}
+
 func TestReports(t *testing.T) {
 	s := setup(t)
 	s.fixtures()

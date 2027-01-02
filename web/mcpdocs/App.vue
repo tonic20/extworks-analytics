@@ -208,6 +208,25 @@ onMounted(load)
           <p v-if="tool.name === 'change_project_key'">
             Server key rotation completes in Agent access. Only the owner sees the new secret.
           </p>
+          <template v-if="tool.name === 'get_report'">
+            <h3>Account activity and MCP tool calls</h3>
+            <p>
+              With <code>kind: "activity"</code>, each UTC day counts distinct active accounts on the web
+              and through MCP. <code>combined</code> counts each account once across both channels.
+              <code>signed_in</code> and <code>anonymous</code> count tool calls, including repeated
+              calls and failures. Replaying the same event ID does not increase the count.
+            </p>
+            <p>
+              The report uses server activity markers and retains 90 UTC dates including today. Dates
+              before the first observation are omitted. Later days without activity show zeroes. Use
+              <code>section: "days"</code> for pagination. For browser installations, choose
+              <code>kind: "retention"</code>.
+            </p>
+          </template>
+          <p v-if="tool.name === 'query_data'">
+            The <code>activity</code> dataset tracks browser installations. For daily active accounts and
+            MCP tool calls, use <code>get_report</code> with <code>kind: "activity"</code>.
+          </p>
           <h3>Arguments</h3>
           <dl>
             <div v-for="(field, name) in tool.inputSchema.properties" :key="name">

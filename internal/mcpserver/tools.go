@@ -84,7 +84,7 @@ func (s *server) tools(g access.Grant) *mcp.Server {
 	add(s, srv, g, "list_projects", "List accessible projects, including paused ones. Use nextCursor to continue.", listProjects)
 	add(s, srv, g, "get_project", "Inspect editable project settings, revision and supported filters. No keys.", getProject)
 	add(s, srv, g, "get_sdk_config", "Read the public browser SDK configuration and collector URL. Use config.key as the public write key and collectorUrl as endpoint.", getProject)
-	add(s, srv, g, "get_report", "Read dashboard metrics for a project. Defaults to 30 complete UTC days. Use includeToday for today or all-time.", report)
+	add(s, srv, g, "get_report", "Read project metrics for 30 complete UTC days by default. Use activity for daily active accounts and MCP tool calls, retention for browser installations. Set includeToday for today or all-time.", report)
 	add(s, srv, g, "list_journeys", "Inspect attempts, ordered steps and outcomes. Use flowId for detail and related attempts.", journeys)
 	add(s, srv, g, "query_data", "Read retained rows or grouped counts over a UTC window. Counts are stored rows, not attempts.", queryData)
 	if g.Has(access.Required("create")...) || g.Has(access.Required("update")...) || g.Has(access.Required("key")...) {
@@ -143,7 +143,8 @@ func schemaFor[T any]() *jsonschema.Schema {
 		p["day"].Maximum = new(0.0)
 	}
 	if p["kind"] != nil {
-		p["kind"].Enum = []any{"overview", "events", "funnels", "versions", "retention", "daily"}
+		p["kind"].Enum = []any{"overview", "events", "funnels", "versions", "retention", "daily", "activity"}
+		p["kind"].Description = "Activity returns data.days for the whole project. Use 1 (with includeToday), 7, 30 or 90 days. Omit funnelId and filters. Each row has date, web, mcp, combined, signed_in and anonymous."
 		p["format"].Enum = []any{"json", "csv"}
 	}
 	if p["dataset"] != nil {
@@ -327,7 +328,7 @@ func listProjects(ctx context.Context, c *call, in listInput) (any, error) {
 		for _, f := range p.Funnels {
 			ids = append(ids, f.ID)
 		}
-		kinds := []string{"overview", "events", "funnels", "daily"}
+		kinds := []string{"overview", "events", "funnels", "daily", "activity"}
 		if p.Has("extension") {
 			kinds = append(kinds, "versions")
 		}
