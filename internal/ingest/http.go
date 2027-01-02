@@ -9,6 +9,7 @@ import (
 	"mime"
 	"net/http"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -63,7 +64,7 @@ func Controlled(s Store, options Options) http.Handler {
 	accept := func(c *echo.Context) error {
 		r := c.Request()
 		key, kind := writeKey(r)
-		if key == "" {
+		if kind == "invalid" {
 			c.Response().Header().Set("WWW-Authenticate", "Bearer")
 			return c.NoContent(http.StatusUnauthorized)
 		}
@@ -75,12 +76,25 @@ func Controlled(s Store, options Options) http.Handler {
 		if len(body) > maxBody {
 			return c.JSON(http.StatusRequestEntityTooLarge, map[string]string{"error": "body_too_large"})
 		}
-		var b Batch
+		var input struct {
+			Batch
+			LegacyKey json.RawMessage `json:"project"`
+		}
 		decoder := json.NewDecoder(bytes.NewReader(body))
 		decoder.DisallowUnknownFields()
-		if err != nil || decoder.Decode(&b) != nil || decoder.Decode(new(any)) != io.EOF {
+		if err != nil || decoder.Decode(&input) != nil || decoder.Decode(new(any)) != io.EOF {
 			return c.JSON(http.StatusBadRequest, map[string]string{"error": "invalid_json"})
 		}
+		if input.LegacyKey != nil {
+			if key != "" || json.Unmarshal(input.LegacyKey, &key) != nil {
+				return c.JSON(http.StatusBadRequest, map[string]string{"error": "invalid_batch"})
+			}
+		}
+		if key == "" || len(key) > 100 || (kind == "public" && strings.HasPrefix(key, "sk_")) {
+			c.Response().Header().Set("WWW-Authenticate", "Bearer")
+			return c.NoContent(http.StatusUnauthorized)
+		}
+		b := input.Batch
 		ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
 		defer cancel()
 		p, err := s.lookupKey(ctx, key, kind)

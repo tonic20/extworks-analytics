@@ -17,23 +17,24 @@ type Options struct {
 	RequestsPerMinute, EventsPerMinute int
 }
 
-// Only the database lookup authenticates a key. The prefix selects the lookup and quota.
+// Only the database lookup authenticates a key. Old browser SDKs omit the header.
 func writeKey(r *http.Request) (key, kind string) {
 	values := r.Header.Values("Authorization")
+	if len(values) == 0 {
+		return "", "public"
+	}
 	if len(values) != 1 {
 		return "", "invalid"
 	}
 	scheme, token, ok := strings.Cut(values[0], " ")
-	if !ok || !strings.EqualFold(scheme, "Bearer") || len(token) <= 3 || len(token) > 100 || strings.ContainsAny(token, " \t,") {
+	if !ok || !strings.EqualFold(scheme, "Bearer") || token == "" || len(token) > 100 || strings.ContainsAny(token, " \t,") {
 		return "", "invalid"
 	}
-	switch token[:3] {
-	case "pk_":
-		return token, "public"
-	case "sk_":
+	if strings.HasPrefix(token, "sk_") {
 		return token, "server"
 	}
-	return "", "invalid"
+	// Imported public keys can predate the pk_ prefix. Never look up by project ID.
+	return token, "public"
 }
 
 func (s Store) lookupKey(ctx context.Context, key, kind string) (contracts.Settings, error) {

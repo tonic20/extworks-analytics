@@ -67,7 +67,7 @@ func TestProducerControls(t *testing.T) {
 	if _, err := s.Pool.Exec(t.Context(), "UPDATE projects SET server_hash=$1 WHERE id='sample-board'", hash[:]); err != nil {
 		t.Fatal(err)
 	}
-	h := Controlled(s, Options{EventsPerMinute: 2, RequestsPerMinute: 6})
+	h := Controlled(s, Options{EventsPerMinute: 2, RequestsPerMinute: 7})
 	b := sample()
 	b.Channel = "event"
 	b.Events[0].FlowID = ""

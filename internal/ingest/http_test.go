@@ -65,6 +65,45 @@ func TestWriteKeyRequired(t *testing.T) {
 	}
 }
 
+func TestLegacyPublicKey(t *testing.T) {
+	s := testStore(t)
+	h := Handler(s)
+	b := sample()
+	body, _ := json.Marshal(b)
+	send := func(key, auth string, want int) {
+		t.Helper()
+		data := strings.Replace(string(body), "{", `{"project":"`+key+`",`, 1)
+		r := httptest.NewRequest("POST", "/v1/events", strings.NewReader(data))
+		r.Header.Set("Content-Type", "application/json")
+		if auth != "" {
+			r.Header.Set("Authorization", auth)
+		}
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		if w.Code != want {
+			t.Fatalf("got %d, want %d", w.Code, want)
+		}
+	}
+	send("pk_sample-board", "", 200)
+	send("pk_sample-board", "Basic bad", 401)
+	send("pk_sample-board", "Bearer pk_sample-editor", 400)
+	send("sk_test", "", 401)
+	send("sample-board", "", 401)
+	if _, err := s.Pool.Exec(t.Context(), "UPDATE projects SET public_key='imported-key' WHERE id='sample-board'"); err != nil {
+		t.Fatal(err)
+	}
+	send("pk_sample-board", "", 401)
+	send("imported-key", "", 200)
+	r := httptest.NewRequest("POST", "/v1/events", strings.NewReader(string(body)))
+	r.Header.Set("Content-Type", "application/json")
+	r.Header.Set("Authorization", "Bearer imported-key")
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, r)
+	if w.Code != 200 || !strings.Contains(w.Body.String(), `"duplicates":1`) {
+		t.Fatalf("expected a retry for the same project, got %d", w.Code)
+	}
+}
+
 func TestHTTPPostgres(t *testing.T) {
 	s := testStore(t)
 	h := Handler(s)

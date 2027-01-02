@@ -42,7 +42,8 @@ paths:
       summary: Send events from a website, extension or backend
       description: |
         Send one `Authorization: Bearer <key>` header. The key identifies the project.
-        Omit `project` from the JSON body.
+        Omit `project` from the JSON body. Existing clients without an Authorization
+        header can still send a public write key in `project`. Never send both.
 
         - Public key (`pk_…`): web requests require an allowed Origin. Any supplied Origin
           must match the project. Events marked `serverOnly` are rejected.

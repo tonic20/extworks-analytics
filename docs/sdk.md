@@ -41,7 +41,7 @@ Public write keys (`pk_…`) can be embedded in client code. They cannot read re
 
 For trusted producers, issue a server key (`sk_…`) and omit the Origin header. Only the digest is stored. Copy the secret once and keep it outside browser code, logs and Git. Mark events that require backend confirmation as `serverOnly`.
 
-When upgrading, run the database migrations and coordinate the collector and producer updates. Use SDK 0.6.0 or later. Existing SDK configurations and keys still work. Update custom transports to forward the SDK headers. For direct HTTP clients, move public keys into the bearer header, switch backend requests to the shared URL and remove `project` from every batch. Older clients that send the key in JSON cannot submit events to the updated collector.
+When upgrading, run the database migrations and coordinate the collector and producer updates. Use SDK 0.6.0 or later. Existing SDK configurations and keys still work. Update custom transports to forward the SDK headers. For direct HTTP clients, move public keys into the bearer header, switch backend requests to the shared URL and remove `project` from every batch. Existing browser clients may still send the public key in `project` without an Authorization header. An invalid header never falls back to the body. Server keys require the header.
 
 Rotation or revocation invalidates the previous key immediately. Update the caller with the new key and keep `projectId` stable for retention. Pausing a project stops collection and keeps reports available. Concurrent edits use a revision check. Reload before retrying a stale edit.
 
