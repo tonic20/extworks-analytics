@@ -1,3 +1,4 @@
+import '../landing/javascript/analytics.js'
 import SwaggerUI from 'swagger-ui-dist/swagger-ui-bundle.js'
 import 'swagger-ui-dist/swagger-ui.css'
 import './styles.css'

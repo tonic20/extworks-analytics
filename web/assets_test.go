@@ -9,6 +9,35 @@ import (
 	"testing"
 )
 
+func TestPublicAnalytics(t *testing.T) {
+	const id = "G-0123456789"
+	for _, value := range []string{"", "invalid", id} {
+		t.Setenv("GA4_MEASUREMENT_ID", value)
+		for _, page := range []struct {
+			path   string
+			render func(http.ResponseWriter) error
+		}{
+			{"/", func(w http.ResponseWriter) error { return Landing(w, false) }},
+			{"/api-docs", APIDocs},
+			{"/mcp-docs", func(w http.ResponseWriter) error { return MCPDocs(w, "example", "") }},
+			{"/admin/login", func(w http.ResponseWriter) error { return Login(w, "") }},
+			{"/admin/", func(w http.ResponseWriter) error { return Dashboard(w, "") }},
+		} {
+			w := httptest.NewRecorder()
+			if err := page.render(w); err != nil {
+				t.Fatal(err)
+			}
+			enabled := value == id && !strings.HasPrefix(page.path, "/admin/")
+			policy := w.Header().Get("Content-Security-Policy")
+			if strings.Contains(w.Body.String(), id) != enabled ||
+				strings.Contains(policy, "www.googletagmanager.com") != enabled ||
+				strings.Contains(policy, "google-analytics.com") != enabled {
+				t.Errorf("unexpected analytics configuration on %s for %q", page.path, value)
+			}
+		}
+	}
+}
+
 func TestAssetPolicy(t *testing.T) {
 	mux := http.NewServeMux()
 	Assets(mux)

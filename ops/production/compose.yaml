@@ -35,6 +35,7 @@ services:
     environment:
       DATABASE_URL: *dburl
       OWNER_TOKEN: ${OWNER_TOKEN:?set the owner access key}
+      GA4_MEASUREMENT_ID: ${GA4_MEASUREMENT_ID:-}
       MCP_AUTH: ${MCP_AUTH:-off}
       MCP_URL: ${MCP_URL:-}
       MCP_ORIGINS: ${MCP_ORIGINS:-}

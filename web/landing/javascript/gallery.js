@@ -1,3 +1,5 @@
+import './analytics.js'
+
 const gallery = document.querySelector('#gallery')
 const image = gallery.querySelector('img')
 for (const trigger of document.querySelectorAll('.preview')) {

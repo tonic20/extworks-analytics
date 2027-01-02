@@ -6,6 +6,9 @@ import (
 	"html/template"
 	"io/fs"
 	"net/http"
+	"os"
+	"regexp"
+	"strings"
 )
 
 //go:embed all:dist
@@ -36,12 +39,33 @@ func Assets(mux *http.ServeMux) {
 	})
 }
 
+var measurementID = regexp.MustCompile(`^G-[A-Z0-9]{10}$`)
+
+func publicPage(w http.ResponseWriter, policy, connect string) string {
+	id := os.Getenv("GA4_MEASUREMENT_ID")
+	policy += "; script-src 'self'"
+	if measurementID.MatchString(id) {
+		policy += " https://www.googletagmanager.com/gtag/js"
+		connect += " https://*.google-analytics.com https://*.analytics.google.com https://www.googletagmanager.com"
+	} else {
+		id = ""
+	}
+	if connect != "" {
+		policy += "; connect-src " + strings.TrimSpace(connect)
+	}
+	w.Header().Set("Content-Security-Policy", policy)
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	return id
+}
+
 func Landing(w http.ResponseWriter, signedIn bool) error {
 	w.Header().Set("Cache-Control", "private, no-store")
-	w.Header().Set("Content-Security-Policy", "default-src 'none'; script-src 'self'; img-src 'self'; style-src 'self'; frame-ancestors 'none'; base-uri 'none'")
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Referrer-Policy", "no-referrer")
-	return landing.Execute(w, signedIn)
+	id := publicPage(w, "default-src 'none'; img-src 'self'; style-src 'self'; frame-ancestors 'none'; base-uri 'none'", "")
+	return landing.Execute(w, struct {
+		SignedIn      bool
+		MeasurementID string
+	}{signedIn, id})
 }
 
 func Login(w http.ResponseWriter, csrf string) error {
@@ -57,13 +81,11 @@ func Dashboard(w http.ResponseWriter, csrf string) error {
 }
 
 func APIDocs(w http.ResponseWriter) error {
-	w.Header().Set("Content-Security-Policy", "default-src 'none'; script-src 'self'; connect-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'")
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	return apiDocs.Execute(w, nil)
+	id := publicPage(w, "default-src 'none'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'", "'self'")
+	return apiDocs.Execute(w, struct{ MeasurementID string }{id})
 }
 
 func MCPDocs(w http.ResponseWriter, mode, endpoint string) error {
-	w.Header().Set("Content-Security-Policy", "default-src 'self'; frame-ancestors 'none'; base-uri 'none'; object-src 'none'; form-action 'none'")
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	return mcpDocs.Execute(w, struct{ Mode, Endpoint string }{mode, endpoint})
+	id := publicPage(w, "default-src 'self'; frame-ancestors 'none'; base-uri 'none'; object-src 'none'; form-action 'none'", "'self'")
+	return mcpDocs.Execute(w, struct{ Mode, Endpoint, MeasurementID string }{mode, endpoint, id})
 }

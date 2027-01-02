@@ -27,6 +27,7 @@ Set the following environment variables in the deployment shell. Store the gener
 | `POSTGRES_PASSWORD` | Database administrator password |
 | `APP_PASSWORD` | Application role password in hexadecimal |
 | `OWNER_TOKEN` | Owner login key of at least 32 characters |
+| `GA4_MEASUREMENT_ID` | Optional Google Analytics 4 web stream ID, for example `G-0123456789`. Leave empty to disable tracking. Only `/`, `/api-docs` and `/mcp-docs` load the tag. |
 | `MCP_AUTH`, `MCP_URL`, `MCP_ORIGINS`, `MCP_ISSUER`, `MCP_JWKS_URL` | Optional [agent access](mcp.md#connecting-an-agent) on the site host. Leave disabled until grants and client authentication are ready. |
 | `PRUNE_EVENTS` | Set to `true` for [scheduled cleanup](backend.md#maintenance) |
 

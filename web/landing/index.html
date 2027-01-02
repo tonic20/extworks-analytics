@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-ga4="{{.MeasurementID}}">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -20,7 +20,7 @@
       <div class="links">
         <a href="/api-docs">API docs</a>
         <a href="/mcp-docs">MCP docs</a>
-        {{if .}}
+        {{if .SignedIn}}
         <a class="action" href="/admin/">Open dashboard</a>
         {{else}}<a class="action" href="/admin/login">Log in</a>{{end}}
       </div>
