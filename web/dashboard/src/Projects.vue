@@ -177,11 +177,12 @@ function dashboard() {
 <template>
   <div class="shell settings">
     <div class="wrap-settings">
-      <div class="between">
+      <div class="between wrap">
         <button v-if="projects.length" class="link" @click="dashboard">
           <ArrowLeft :size="16" />Dashboard</button
         ><span v-else>Extworks Analytics</span>
         <div class="row">
+          <a class="link" href="/admin/docs" target="_blank" rel="noopener">API docs</a>
           <button v-if="agentsEnabled" class="link" @click="router.push('/agents')">Agent access</button
           ><LogoutForm />
         </div>

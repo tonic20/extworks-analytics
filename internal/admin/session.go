@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"crypto/subtle"
+	_ "embed"
 	"net/http"
 	"time"
 
@@ -13,6 +14,9 @@ import (
 	"github.com/labstack/echo/v5/middleware"
 	"github.com/tonic20/extworks-analytics/web"
 )
+
+//go:embed openapi.yaml
+var openAPI []byte
 
 func (s *Site) sessions(secure bool) *scs.SessionManager {
 	// Configure pgxstore directly so SCS does not start a second, in-memory store.
@@ -84,6 +88,11 @@ func (s *Site) Handler(secure bool) http.Handler {
 		return c.Redirect(http.StatusSeeOther, "/")
 	})
 	private.Match(get, "/", func(c *echo.Context) error { return web.Dashboard(c.Response(), csrfToken(c)) })
+	private.Match(get, "/docs", func(c *echo.Context) error { return web.APIDocs(c.Response()) })
+	private.Match(get, "/openapi.yaml", func(c *echo.Context) error {
+		c.Response().Header().Set("X-Content-Type-Options", "nosniff")
+		return c.Blob(http.StatusOK, "application/yaml", openAPI)
+	})
 	private.Match(get, "/api/projects", s.projects)
 	if s.Agents != nil {
 		private.Match(get, "/api/agents", s.agents)

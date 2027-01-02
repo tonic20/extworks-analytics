@@ -15,6 +15,7 @@ var landing = template.Must(template.ParseFS(build, "dist/landing/index.html"))
 
 var login = template.Must(template.ParseFS(build, "dist/login/index.html"))
 var dashboard = template.Must(template.ParseFS(build, "dist/dashboard/index.html"))
+var apiDocs = template.Must(template.ParseFS(build, "dist/apidocs/index.html"))
 
 func Assets(mux *http.ServeMux) {
 	mux.HandleFunc("GET /favicon.ico", func(w http.ResponseWriter, r *http.Request) {
@@ -52,4 +53,10 @@ func Dashboard(w http.ResponseWriter, csrf string) error {
 	w.Header().Set("Content-Security-Policy", "default-src 'self'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; object-src 'none'")
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	return dashboard.Execute(w, csrf)
+}
+
+func APIDocs(w http.ResponseWriter) error {
+	w.Header().Set("Content-Security-Policy", "default-src 'none'; script-src 'self'; connect-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'")
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	return apiDocs.Execute(w, nil)
 }

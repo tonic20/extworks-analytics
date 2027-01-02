@@ -1,0 +1,918 @@
+openapi: 3.1.0
+info:
+  title: Extworks Analytics API
+  version: 1.0.0
+  description: |
+    Send events and health checks to the collector (API_HOST). Use the dashboard
+    origin (SITE_HOST) for owner requests. Local development serves both on one origin.
+
+    Sign in at `/admin/login` for an owner session. For clients without Fetch Metadata,
+    keep the login page cookies and submit its hidden `csrf` field with the access key.
+    For subsequent JSON writes, send the dashboard's `csrf-token` meta value in
+    `X-CSRF-Token`. Request bodies must fit in 64 KiB.
+
+    Examples use synthetic identifiers. Replace sample keys, generate fresh UUIDs and
+    set timestamps to the current UTC time before sending a new batch.
+servers:
+  - url: /
+    description: Dashboard origin
+tags:
+  - name: Events
+    description: Send uncompressed JSON. Retry the original batch unchanged after an uncertain outcome.
+  - name: Reports
+    description: Filter attempts by their start date in UTC. Dimension values are case-sensitive.
+  - name: Projects
+  - name: Agents
+    description: Available when agent access is enabled. MCP tools use a separate protocol at /mcp.
+  - name: Sessions
+  - name: Health
+security:
+  - ownerSession: []
+paths:
+  /v1/events:
+    servers:
+      - url: https://{apiHost}
+        variables:
+          apiHost: { default: api.example.org, description: Collector hostname }
+      - url: /
+        description: Local development
+    post:
+      operationId: collectEvents
+      tags: [Events]
+      summary: Send browser or extension events
+      description: |
+        Set `project` to the public write key. The web channel requires an allowed
+        Origin. Any supplied Origin must match the project. Server-only events are rejected.
+      security: []
+      parameters:
+        - name: Origin
+          in: header
+          schema: { type: string, example: https://app.example.org }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Batch' }
+            examples:
+              extension:
+                summary: Start an extension attempt
+                value:
+                  project: pk_example
+                  channel: extension
+                  browser: firefox
+                  version: '1.3.0'
+                  installation_id: be865ab6-0994-4fd7-8e99-66ed62c50cb8
+                  events:
+                    - event_id: ea4a01f4-03ee-4bc4-8420-64c5343e79f7
+                      flow_id: d6222215-28ff-4f4e-9dc1-a6395e531ee5
+                      seq: 1
+                      occurred_at: '2026-01-01T12:00:00Z'
+                      name: started
+              standalone:
+                summary: Count a standalone event
+                value:
+                  project: pk_example
+                  channel: event
+                  browser: chrome
+                  events:
+                    - event_id: aae75cfe-1263-4775-b7c1-aabd75a49fad
+                      occurred_at: '2026-01-01T12:00:00Z'
+                      name: help_opened
+      responses:
+        '200': { $ref: '#/components/responses/Committed' }
+        '400': { $ref: '#/components/responses/InvalidBatch' }
+        '403': { description: 'Unknown key, disabled project, disallowed origin or server-only event.' }
+        '409': { $ref: '#/components/responses/IdentityConflict' }
+        '413': { $ref: '#/components/responses/TooLarge' }
+        '415': { $ref: '#/components/responses/UnsupportedMedia' }
+        '429': { $ref: '#/components/responses/RateLimit' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /v1/server/events:
+    servers:
+      - url: https://{apiHost}
+        variables:
+          apiHost: { default: api.example.org, description: Collector hostname }
+      - url: /
+        description: Local development
+    post:
+      operationId: collectServerEvents
+      tags: [Events]
+      summary: Send events from a trusted backend
+      description: |
+        Set `project` to the project ID and send its server key as a bearer token.
+        Omit Origin. Server-only events exclude installation IDs and the extension channel.
+      security:
+        - serverKey: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Batch' }
+            example:
+              project: sample-board
+              channel: web
+              browser: other
+              events:
+                - event_id: d6b4c823-3fad-4bdf-b37e-36ce65a71698
+                  flow_id: e00f282f-0bbc-41f2-b516-368fab162d35
+                  seq: 2
+                  occurred_at: '2026-01-01T12:01:00Z'
+                  name: completed
+      responses:
+        '200': { $ref: '#/components/responses/Committed' }
+        '400': { $ref: '#/components/responses/InvalidBatch' }
+        '401': { description: Missing or invalid server key for this project. }
+        '403': { description: Disabled project or Origin supplied. }
+        '409': { $ref: '#/components/responses/IdentityConflict' }
+        '413': { $ref: '#/components/responses/TooLarge' }
+        '415': { $ref: '#/components/responses/UnsupportedMedia' }
+        '429': { $ref: '#/components/responses/RateLimit' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /admin/api/reports/{report}:
+    get:
+      operationId: getReport
+      tags: [Reports]
+      summary: Read a dashboard report or export daily totals
+      description: |
+        Use `daily.csv` for a CSV download. All other reports return JSON.
+        The events report includes standalone counts when channel and input are omitted.
+        Journey filters affect the attempt list only. Set flow to include one attempt and
+        related browser history. Live JSON reports support conditional requests.
+      parameters:
+        - name: report
+          in: path
+          required: true
+          schema: { type: string, enum: [overview, events, funnels, retention, versions, journeys, daily.csv] }
+        - name: project
+          in: query
+          required: true
+          schema: { $ref: '#/components/schemas/ProjectId' }
+        - name: funnel
+          in: query
+          description: Additional funnel ID. Omit for the primary funnel.
+          schema: { type: string }
+        - name: days
+          in: query
+          description: One day requires includeToday=1. Use all only for an all-time funnel.
+          schema: { type: string, enum: ['1', '7', '30', '90', all], default: '30' }
+        - name: includeToday
+          in: query
+          description: Use 1 for a live range ending today without a previous-period comparison.
+          schema: { type: string, enum: ['0', '1'], default: '0' }
+        - name: channel
+          in: query
+          schema: { type: string, enum: [Web, Extension] }
+        - name: browser
+          in: query
+          schema: { type: string, enum: [Chrome, Firefox, Edge, Safari, Other] }
+        - { name: version, in: query, schema: { type: string, example: '1.3.0' } }
+        - { name: input, in: query, schema: { type: string, example: File } }
+        - name: status
+          in: query
+          description: Journey outcome.
+          schema: { type: string, enum: [Reached goal, Error, Short, Unknown, Pending] }
+        - { name: stage, in: query, description: Last journey step reached., schema: { type: integer, minimum: 1 } }
+        - { name: day, in: query, description: Journey day relative to the final UTC date., schema: { type: integer, maximum: 0 } }
+        - { name: event, in: query, description: Event seen in the journey., schema: { type: string } }
+        - { name: reason, in: query, description: Journey outcome reason., schema: { type: string } }
+        - { name: choice, in: query, description: Journey breakdown value., schema: { type: string } }
+        - { name: flow, in: query, description: Selected journey ID., schema: { $ref: '#/components/schemas/UUID' } }
+        - { name: offset, in: query, description: Skip this many journeys. Pages contain up to 12 attempts., schema: { type: integer, minimum: 0, default: 0 } }
+        - { name: If-None-Match, in: header, schema: { type: string } }
+      responses:
+        '200':
+          description: Report for the selected project and period.
+          headers:
+            ETag: { description: Present for live JSON reports., schema: { type: string } }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Report' }
+            text/csv:
+              schema: { type: string }
+              example: |
+                Date (UTC),Attempts,Goals,Errors,Pending,Goal rate,Error rate
+                2026-01-01,10,8,1,0,80.0%,10.0%
+        '304': { description: Live JSON report unchanged. }
+        '400': { description: 'Invalid project, funnel or period.' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { description: Unknown report. }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /admin/api/projects:
+    get:
+      operationId: listProjects
+      tags: [Projects]
+      summary: List projects and event rules
+      responses:
+        '200':
+          description: Projects including public write keys and current revisions.
+          headers:
+            X-Agent-Access: { schema: { type: string, enum: [enabled] }, description: Present when agent access is enabled. }
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/Project' } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+    post:
+      operationId: saveProject
+      tags: [Projects]
+      summary: Create a project or replace its settings
+      description: Omit revision or send zero to create. Send the current revision and full settings to update.
+      parameters:
+        - $ref: '#/components/parameters/CSRF'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Project' }
+            example:
+              id: sample-board
+              name: Sample Board
+              enabled: true
+              channels: [extension, web, event]
+              origins: [https://app.example.org]
+              steps: [started, completed]
+              events:
+                started: {}
+                completed: {}
+                help_opened: {}
+      responses:
+        '200': { $ref: '#/components/responses/Saved' }
+        '400': { description: Invalid JSON or settings. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/RevisionConflict' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /admin/api/projects/{id}/keys/{action}:
+    post:
+      operationId: changeProjectKey
+      tags: [Projects]
+      summary: Rotate or revoke a public or server key
+      description: The previous key stops working immediately. Copy a new server secret from the response once.
+      parameters:
+        - $ref: '#/components/parameters/CSRF'
+        - $ref: '#/components/parameters/ProjectId'
+        - name: action
+          in: path
+          required: true
+          schema: { type: string, enum: [rotate-public, revoke-public, rotate-server, revoke-server] }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [revision]
+              properties:
+                revision: { type: integer, format: int64, minimum: 1 }
+      responses:
+        '200': { $ref: '#/components/responses/Saved' }
+        '400': { description: Expected a JSON request. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { description: Unknown action. }
+        '409': { $ref: '#/components/responses/RevisionConflict' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /admin/api/projects/{id}/icon:
+    get:
+      operationId: getProjectIcon
+      tags: [Projects]
+      summary: Fetch the project website icon
+      parameters:
+        - $ref: '#/components/parameters/ProjectId'
+      responses:
+        '200':
+          description: Project icon.
+          content:
+            'image/*': { schema: { type: string, format: binary } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { description: Project or icon unavailable. }
+  /admin/api/agents:
+    get:
+      operationId: listAgents
+      tags: [Agents]
+      summary: List grants, pending changes and usage for the last 24 hours
+      responses:
+        '200':
+          description: Owner's agent access overview.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AgentOverview' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { description: Agent access disabled. }
+        '503': { $ref: '#/components/responses/Unavailable' }
+    post:
+      operationId: issueGrant
+      tags: [Agents]
+      summary: Grant an agent access
+      description: Specify subject and clientId only in OAuth mode. Token mode returns a credential once.
+      parameters:
+        - $ref: '#/components/parameters/CSRF'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Policy' }
+            example:
+              name: Sample reader
+              projects: [sample-board]
+              scopes: ['projects:read', 'reports:read']
+              days: 30
+      responses:
+        '200':
+          description: Issued grant. The token is empty in OAuth mode.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [grant, token]
+                properties:
+                  grant: { $ref: '#/components/schemas/Grant' }
+                  token: { type: string }
+        '400': { description: Invalid JSON request. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { description: Agent access disabled. }
+        '409': { description: Invalid grant or identity already in use. }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /admin/api/agents/{id}/{action}:
+    post:
+      operationId: reviewAgentAccess
+      tags: [Agents]
+      summary: Revoke a grant or review a proposed change
+      parameters:
+        - $ref: '#/components/parameters/CSRF'
+        - name: id
+          in: path
+          required: true
+          description: Grant ID for revoke or change ID for approve and reject.
+          schema: { type: string }
+        - name: action
+          in: path
+          required: true
+          schema: { type: string, enum: [revoke, approve, reject] }
+      responses:
+        '200':
+          description: Revocation confirmation or reviewed change with any one-time secret.
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - type: object
+                    required: [revoked]
+                    properties:
+                      revoked: { type: boolean }
+                  - type: object
+                    required: [change, secret]
+                    properties:
+                      change: { $ref: '#/components/schemas/Change' }
+                      secret: { type: string }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { description: Unknown action or agent access disabled. }
+        '409': { description: Change cannot be reviewed. }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /admin/login:
+    get:
+      operationId: getLoginForm
+      tags: [Sessions]
+      summary: Get the login form and CSRF cookie
+      security: []
+      responses:
+        '200':
+          description: Login form with a hidden csrf field for clients without Fetch Metadata.
+          content:
+            text/html: { schema: { type: string } }
+    post:
+      operationId: login
+      tags: [Sessions]
+      summary: Start an owner session
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              required: [key]
+              properties:
+                key: { type: string, format: password, minLength: 32 }
+                csrf: { type: string }
+      responses:
+        '303':
+          description: Redirect to /admin/ with a new session cookie.
+          headers:
+            Set-Cookie: { schema: { type: string } }
+        '400': { description: Invalid form. }
+        '401': { description: Invalid key or login disabled. }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '413': { description: Login form exceeds 2048 bytes. }
+        '429': { $ref: '#/components/responses/RateLimit' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /admin/logout:
+    post:
+      operationId: logout
+      tags: [Sessions]
+      summary: End the current owner session
+      requestBody:
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              properties:
+                csrf: { type: string, description: Dashboard CSRF token for clients without Fetch Metadata. }
+      responses:
+        '303': { description: Redirect to the landing page and expire the session cookie. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /healthz:
+    servers:
+      - url: https://{apiHost}
+        variables:
+          apiHost: { default: api.example.org, description: Collector hostname }
+      - url: /
+        description: Local development
+    get:
+      operationId: health
+      tags: [Health]
+      summary: Check the collector process
+      security: []
+      responses:
+        '200': { description: Collector running. }
+  /readyz:
+    servers:
+      - url: https://{apiHost}
+        variables:
+          apiHost: { default: api.example.org, description: Collector hostname }
+      - url: /
+        description: Local development
+    get:
+      operationId: readiness
+      tags: [Health]
+      summary: Check database readiness
+      security: []
+      responses:
+        '200': { description: Required tables accessible. }
+        '503': { $ref: '#/components/responses/Unavailable' }
+components:
+  securitySchemes:
+    ownerSession:
+      type: apiKey
+      in: cookie
+      name: analytics_session
+      description: HTTP-only session cookie issued at login.
+    serverKey:
+      type: http
+      scheme: bearer
+      description: Project server key. Keep it on the backend.
+  parameters:
+    ProjectId:
+      name: id
+      in: path
+      required: true
+      schema: { $ref: '#/components/schemas/ProjectId' }
+    CSRF:
+      name: X-CSRF-Token
+      in: header
+      description: Required when the client does not send Fetch Metadata.
+      schema: { type: string }
+  responses:
+    Committed:
+      description: Entire batch committed. Counts sum to the submitted event count.
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [inserted, duplicates]
+            properties:
+              inserted: { type: integer, minimum: 0 }
+              duplicates: { type: integer, minimum: 0 }
+          example: { inserted: 1, duplicates: 0 }
+    InvalidBatch:
+      description: Invalid project field (empty response), malformed JSON or event contract violation.
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              error: { type: string, enum: [invalid_json, invalid_batch] }
+    IdentityConflict:
+      description: Changed flow dimensions, reused sequence or changed event under the same ID. Batch rolled back.
+      content:
+        application/json:
+          example: { error: identity_conflict }
+    TooLarge:
+      description: Body exceeds 64 KiB.
+      content:
+        application/json:
+          example: { error: body_too_large }
+    UnsupportedMedia:
+      description: Use application/json without Content-Encoding.
+      content:
+        application/json:
+          example: { error: expected_json }
+    RateLimit:
+      description: Rate limit reached. Wait before retrying.
+      headers:
+        Retry-After: { schema: { type: integer }, description: Delay in seconds. }
+    Unavailable:
+      description: Service or storage unavailable.
+    Unauthorized:
+      description: Owner session missing or expired.
+    Forbidden:
+      description: Cross-site request or invalid CSRF token.
+    RevisionConflict:
+      description: Project ID taken or revision changed. Reload before retrying.
+    Saved:
+      description: New revision, current public key and one-time secret for server key rotation.
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [revision, publicKey, secret]
+            properties:
+              revision: { type: integer, format: int64 }
+              publicKey: { type: string }
+              secret: { type: string }
+  schemas:
+    UUID:
+      type: string
+      format: uuid
+      description: Lowercase UUIDv4.
+      pattern: '^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$'
+    Batch:
+      type: object
+      additionalProperties: false
+      required: [project, channel, browser, events]
+      properties:
+        project:
+          type: string
+          minLength: 1
+          maxLength: 100
+          description: Public write key for browser requests or project ID for server requests.
+        channel: { type: string, enum: [extension, web, event] }
+        browser: { type: string, enum: [chrome, firefox, edge, safari, other] }
+        version:
+          type: string
+          pattern: '^[0-9]{1,5}([.][0-9]{1,5}){1,3}$'
+          description: Required for extensions, optional for standalone events and omitted for web.
+        unlinked:
+          type: boolean
+          default: false
+          description: Set true on every batch of an extension flow without an installation ID.
+        installation_id:
+          $ref: '#/components/schemas/UUID'
+          description: Required for linked extensions. Allowed on web only when web retention is enabled.
+        events:
+          type: array
+          minItems: 1
+          maxItems: 50
+          items: { $ref: '#/components/schemas/Event' }
+      allOf:
+        - if: { properties: { channel: { const: extension } } }
+          then:
+            required: [version]
+            oneOf:
+              - required: [installation_id]
+                properties: { unlinked: { const: false } }
+              - required: [unlinked]
+                properties: { unlinked: { const: true }, installation_id: false }
+          else:
+            properties: { unlinked: { const: false } }
+        - if: { properties: { channel: { const: web } } }
+          then:
+            properties: { version: false }
+        - if: { properties: { channel: { const: event } } }
+          then:
+            properties:
+              installation_id: false
+              events:
+                items:
+                  properties: { flow_id: false, seq: false }
+          else:
+            properties:
+              events:
+                items: { required: [flow_id, seq] }
+    Event:
+      type: object
+      additionalProperties: false
+      required: [event_id, occurred_at, name]
+      properties:
+        event_id: { $ref: '#/components/schemas/UUID' }
+        flow_id:
+          $ref: '#/components/schemas/UUID'
+          description: One per attempt. Omit for standalone events.
+        seq:
+          type: integer
+          format: int32
+          minimum: 1
+          maximum: 2147483647
+          description: Unique within a flow. Omit for standalone events.
+        occurred_at:
+          type: string
+          format: date-time
+          description: RFC 3339 timestamp within the 24-hour retry window with five minutes of clock tolerance.
+        name:
+          type: string
+          pattern: '^[a-z][a-z0-9_]{0,62}$'
+          description: Registered project event name.
+        props:
+          type: object
+          description: At most one registered key and allowed value. Required when the event rule says so.
+          maxProperties: 1
+          additionalProperties: { type: string }
+    ProjectId:
+      type: string
+      pattern: '^[a-z][a-z0-9-]{0,62}$'
+      example: sample-board
+    EventRule:
+      type: object
+      additionalProperties: false
+      properties:
+        serverOnly: { type: boolean }
+        key: { type: string, pattern: '^[a-z][a-z0-9_]{0,62}$' }
+        values:
+          type: array
+          minItems: 1
+          maxItems: 64
+          items: { type: string, pattern: '^[a-z0-9][a-z0-9_-]{0,62}$' }
+        required: { type: boolean }
+        source: { type: string, description: Allowed value of the primary start event. }
+    Funnel:
+      type: object
+      required: [id, name, steps]
+      properties:
+        id: { $ref: '#/components/schemas/ProjectId' }
+        name: { type: string, minLength: 1, maxLength: 120 }
+        steps:
+          type: array
+          description: Ordered registered events from the initial user action to the confirmed goal.
+          minItems: 2
+          maxItems: 16
+          uniqueItems: true
+          items: { type: string }
+        error: { type: string }
+        stop: { type: string }
+        dimension: { type: string, description: Registered breakdown event with a property. }
+        allTime: { type: boolean }
+        featureEvents: { type: array, uniqueItems: true, items: { type: string } }
+        errorReasons:
+          type: object
+          additionalProperties:
+            type: object
+            properties:
+              label: { type: string, maxLength: 80 }
+              category: { type: string, maxLength: 80 }
+    Project:
+      allOf:
+        - $ref: '#/components/schemas/Funnel'
+        - type: object
+          required: [channels, events]
+          properties:
+            enabled: { type: boolean }
+            website: { type: string, description: HTTPS origin for the project icon. }
+            channels:
+              type: array
+              minItems: 1
+              maxItems: 3
+              items: { type: string, enum: [extension, web, event] }
+            origins:
+              type: [array, 'null']
+              maxItems: 64
+              description: Exact allowed origins. Extensions may also use moz-extension://* for Firefox.
+              items: { type: string }
+            webRetention: { type: boolean }
+            events:
+              type: object
+              maxProperties: 128
+              additionalProperties: { $ref: '#/components/schemas/EventRule' }
+            eventLabels: { type: object, additionalProperties: { type: string, maxLength: 80 } }
+            funnels:
+              type: array
+              maxItems: 16
+              description: Additional funnels require a time-limited primary funnel.
+              items: { $ref: '#/components/schemas/Funnel' }
+            revision: { type: integer, format: int64, minimum: 0 }
+            publicKey: { type: string, readOnly: true }
+            hasSecret: { type: boolean, readOnly: true }
+      unevaluatedProperties: false
+    Stats:
+      type: object
+      properties:
+        name: { type: string }
+        day: { type: integer, description: Day relative to the final UTC date. }
+        n: { type: integer, description: Attempts. }
+        g: { type: integer, description: Goals. }
+        e: { type: integer, description: Errors. }
+        pending: { type: integer }
+        metrics:
+          type: array
+          description: Attempts, goals, goal percentage and error percentage. Unavailable values are null.
+          minItems: 4
+          maxItems: 4
+          items: { type: [number, 'null'] }
+    StatsList:
+      type: array
+      items: { $ref: '#/components/schemas/Stats' }
+    Stages:
+      type: array
+      items:
+        type: object
+        properties:
+          n: { type: integer, description: Attempts that reached this step. }
+          last: { type: integer, description: Attempts whose last step was this one. }
+    Attempt:
+      type: object
+      properties:
+        id: { $ref: '#/components/schemas/UUID' }
+        channel: { type: string }
+        browser: { type: string }
+        version: { type: string }
+        input: { type: string }
+        time: { type: integer, format: int64, description: Start time in Unix milliseconds. }
+        day: { type: integer }
+        stage: { type: integer }
+        status: { type: string, enum: [Reached goal, Error, Short, Unknown, Pending] }
+        reason: { type: string }
+        timeline:
+          type: [array, 'null']
+          items:
+            type: object
+            properties:
+              key: { type: string }
+              sec: { type: integer, description: Seconds from the start. }
+              prop: { type: string }
+    Cohort:
+      type: object
+      properties:
+        start: { type: integer }
+        end: { type: integer }
+        n: { type: integer }
+        cells:
+          type: array
+          items:
+            type: object
+            properties:
+              offset: { type: integer, enum: [1, 3, 7, 14, 30] }
+              eligible: { type: integer }
+              returned: { type: integer }
+    Activity:
+      type: object
+      properties:
+        counts:
+          type: array
+          description: Daily, weekly and monthly active installations.
+          items: { type: integer }
+        frequency: { type: array, items: { type: integer } }
+        trend:
+          type: array
+          items:
+            type: object
+            properties:
+              day: { type: integer }
+              counts: { type: array, items: { type: integer } }
+        rows: { type: array, items: { $ref: '#/components/schemas/Cohort' } }
+        overall: { $ref: '#/components/schemas/Cohort' }
+    Report:
+      type: object
+      required: [now, history, stages, end, rows, total, offset]
+      properties:
+        end: { type: integer, format: int64, description: Start of the last UTC day in Unix milliseconds. }
+        since: { type: string, description: First collection date or an empty string. }
+        available: { type: [array, 'null'], items: { type: string } }
+        now: { $ref: '#/components/schemas/Stats' }
+        prev: { $ref: '#/components/schemas/Stats' }
+        history: { $ref: '#/components/schemas/StatsList' }
+        previous:
+          oneOf:
+            - $ref: '#/components/schemas/StatsList'
+            - type: 'null'
+        stages: { $ref: '#/components/schemas/Stages' }
+        mix: { $ref: '#/components/schemas/StatsList' }
+        losses: { $ref: '#/components/schemas/StatsList' }
+        releases: { $ref: '#/components/schemas/StatsList' }
+        versions:
+          type: object
+          additionalProperties: { $ref: '#/components/schemas/StatsList' }
+        choices: { $ref: '#/components/schemas/StatsList' }
+        eligible: { type: object, additionalProperties: { type: integer } }
+        events:
+          type: array
+          items:
+            type: object
+            properties:
+              key: { type: string }
+              count: { type: integer }
+              reach: { type: integer }
+              daily: { type: array, items: { type: integer } }
+        anonymousSince: { type: string, format: date }
+        anonymous:
+          type: array
+          items:
+            type: object
+            properties:
+              name: { type: string }
+              count: { type: integer }
+              daily: { type: object, additionalProperties: { type: integer } }
+              breakdown:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    browser: { type: string }
+                    version: { type: string }
+                    count: { type: integer }
+        funnels:
+          type: array
+          items:
+            type: object
+            properties:
+              id: { type: string }
+              now: { $ref: '#/components/schemas/Stats' }
+              stages: { $ref: '#/components/schemas/Stages' }
+              losses: { $ref: '#/components/schemas/StatsList' }
+        activity: { $ref: '#/components/schemas/Activity' }
+        rows: { type: array, items: { $ref: '#/components/schemas/Attempt' } }
+        total: { type: integer }
+        offset: { type: integer }
+        active:
+          oneOf:
+            - $ref: '#/components/schemas/Attempt'
+            - type: 'null'
+        related: { type: array, items: { $ref: '#/components/schemas/Attempt' } }
+    Policy:
+      type: object
+      required: [name]
+      description: |
+        Select projects or set allProjects to true and omit the list.
+        Project creation requires all projects. Identifier access requires data access.
+        SDK access, project updates and key changes require project read access.
+      properties:
+        name: { type: string, minLength: 1, maxLength: 120 }
+        days: { type: integer, minimum: 1, maximum: 365, default: 30 }
+        projects: { type: [array, 'null'], uniqueItems: true, items: { $ref: '#/components/schemas/ProjectId' } }
+        allProjects: { type: boolean, default: false }
+        scopes:
+          type: array
+          default: ['projects:read', 'reports:read']
+          items:
+            type: string
+            enum: ['projects:read', 'reports:read', 'journeys:read', 'data:read', 'identifiers:read', 'sdk:read', 'projects:create', 'projects:write', 'keys:write']
+        subject: { type: string, maxLength: 256 }
+        clientId: { type: string, maxLength: 256 }
+    Grant:
+      allOf:
+        - $ref: '#/components/schemas/Policy'
+        - type: object
+          properties:
+            id: { type: string }
+            expiresAt: { type: string, format: date-time }
+            lastUsed: { type: [string, 'null'], format: date-time }
+            revokedAt: { type: [string, 'null'], format: date-time }
+    Change:
+      type: object
+      properties:
+        changeId: { type: string }
+        grantId: { type: string }
+        state: { type: string }
+        expiresAt: { type: string, format: date-time }
+        reviewPath: { type: string }
+        plan:
+          type: object
+          properties:
+            operation: { type: string, enum: [create, update, key] }
+            projectId: { $ref: '#/components/schemas/ProjectId' }
+            expectedRevision: { type: integer, format: int64 }
+            action: { type: string }
+            diff:
+              type: object
+              additionalProperties:
+                type: object
+                properties: { before: {}, after: {} }
+            reasons: { type: [array, 'null'], items: { type: string } }
+        receipt:
+          type: object
+          properties:
+            projectId: { $ref: '#/components/schemas/ProjectId' }
+            revision: { type: integer, format: int64 }
+            hasPublicKey: { type: boolean }
+            hasServerKey: { type: boolean }
+            changedFields: { type: [array, 'null'], items: { type: string } }
+    AgentOverview:
+      type: object
+      properties:
+        resource: { type: string }
+        issuer: { type: string }
+        scopes: { type: array, items: { type: string } }
+        grants: { type: array, items: { $ref: '#/components/schemas/Grant' } }
+        pending: { type: array, items: { $ref: '#/components/schemas/Change' } }
+        usage:
+          type: array
+          items:
+            type: object
+            properties:
+              tool: { type: string }
+              calls: { type: integer }
+              failures: { type: integer }
+              p95Ms: { type: integer }

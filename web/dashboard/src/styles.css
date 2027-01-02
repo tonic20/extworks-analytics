@@ -200,6 +200,7 @@ nav,
   gap: 5px;
 }
 nav button,
+.navbottom a,
 .navbottom button {
   padding: 12px 13px;
   font-weight: 500;
@@ -212,7 +213,13 @@ nav svg,
   width: 18px;
   height: 18px;
 }
+.navbottom a {
+  display: flex;
+  align-items: center;
+  text-decoration: none;
+}
 nav button:hover,
+.navbottom a:hover,
 .navbottom button:hover,
 .list button:hover,
 .project:hover,

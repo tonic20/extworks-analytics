@@ -13,6 +13,8 @@ func TestHosts(t *testing.T) {
 	handler := routes(&admin.Site{}, ingest.Handler(ingest.Store{}), nil, "site.test", "api.test")
 	for url, status := range map[string]int{
 		"site.test/": 200, "site.test/admin/": 303, "site.test/admin/api/reports/events": 401,
+		"site.test/admin/docs": 401, "site.test/admin/openapi.yaml": 401,
+		"api.test/admin/docs": 404, "api.test/admin/openapi.yaml": 404,
 		"site.test/readyz": 404, "internal:8080/v1/events": 404,
 		"site.test/mcp": 404, "api.test/mcp": 404,
 		"site.test/.well-known/oauth-protected-resource/mcp": 404,

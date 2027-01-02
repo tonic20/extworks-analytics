@@ -21,6 +21,12 @@ go build -o analytics ./cmd/analytics
 
 With mise and no shell activation, use `mise exec -- go build -o analytics ./cmd/analytics` for the build. Run migrations once before serving a new revision. Repeating the migration command is safe. The server binds to 127.0.0.1 and defaults to port 8080. Set `PORT` to change the port. Use Ctrl+C to drain requests and stop.
 
+## API reference
+
+After signing in, select **API docs** in the dashboard sidebar or on the Projects page. Swagger UI opens at `/admin/docs` in a new tab. Use **Download OpenAPI YAML** to save the [OpenAPI 3.1 specification](../internal/admin/openapi.yaml) from `/admin/openapi.yaml`. Both routes require an owner session. The viewer runs locally in the browser with request execution and external validation disabled.
+
+Use the collector host for events and health checks and the site host for admin requests. On loopback, both use the same origin. See the [MCP guide](mcp.md) for agent tools.
+
 ## Owner access and reports
 
 Set `OWNER_TOKEN` to a private, randomly generated key of at least 32 characters before starting the process. Generate it once with `openssl rand -hex 32` and store it outside the checkout. Login is disabled if the key is missing or too short. Visit `/admin/login` on the same origin. Each browser gets a separate 180-day session that survives restarts and deployments. SCS uses pgxstore to persist the hashed session token, the owner key fingerprint and the expiry in PostgreSQL. Signing in again from the same browser replaces its token. Keep `OWNER_TOKEN` stable across releases. Submit `POST /admin/logout` to revoke the current session, or rotate the owner key to invalidate all sessions. Clear `owner_sessions` after restoring an older backup to prevent previously revoked sessions from returning.

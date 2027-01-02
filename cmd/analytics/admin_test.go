@@ -50,6 +50,12 @@ func TestOwnerReports(t *testing.T) {
 	call("POST", "login", "foreign", 403)
 	call("GET", "api/reports/overview", "", 401)
 	cookie = call("POST", "login", "key="+site.Owner, 303).Result().Cookies()[0]
+	for path, contentType := range map[string]string{"docs": "text/html", "openapi.yaml": "application/yaml"} {
+		w := call("GET", path, "", 200)
+		if !strings.HasPrefix(w.Header().Get("Content-Type"), contentType) || w.Header().Get("Cache-Control") != "no-store" {
+			t.Errorf("unexpected headers for %s: %v", path, w.Header())
+		}
+	}
 	var raw string
 	var data []byte
 	if err := store.Pool.QueryRow(t.Context(), "SELECT token, data FROM owner_sessions").Scan(&raw, &data); err != nil {

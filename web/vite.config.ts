@@ -49,6 +49,7 @@ export default defineConfig(({ mode }) => {
           landing: 'landing/index.html',
           login: 'login/index.html',
           dashboard: 'dashboard/index.html',
+          apidocs: 'apidocs/index.html',
         },
       },
     },

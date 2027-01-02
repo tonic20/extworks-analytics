@@ -70,6 +70,8 @@ In a private terminal, use `printenv OWNER_TOKEN` to copy the local login key. K
 
 Open [the dashboard](http://127.0.0.1:8080/admin/) and sign in with that key. The live dashboard starts empty.
 
+Select **API docs** to browse the [OpenAPI specification](internal/admin/openapi.yaml) in Swagger UI or download it as YAML.
+
 1. On the **Projects** page, enter a name and a project ID such as `sample-board`. Select **Extension** and clear **Website**.
 2. Under **Funnel steps**, enter `started` and `completed` on separate lines. Click **Create project** and copy the public write key.
 3. Follow the [synthetic request example](docs/backend.md#send-a-synthetic-request) to send a first event, or connect the [browser SDK](sdk/README.md).
