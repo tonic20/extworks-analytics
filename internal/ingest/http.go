@@ -64,8 +64,7 @@ func Controlled(s Store, options Options) http.Handler {
 	accept := func(c *echo.Context) error {
 		r := c.Request()
 		key, kind := writeKey(r)
-		legacyServer := c.Path() == "/v1/server/events"
-		if kind == "invalid" || (legacyServer && kind != "server") {
+		if kind == "invalid" {
 			c.Response().Header().Set("WWW-Authenticate", "Bearer")
 			return c.NoContent(http.StatusUnauthorized)
 		}
@@ -86,7 +85,7 @@ func Controlled(s Store, options Options) http.Handler {
 		if err != nil || decoder.Decode(&input) != nil || decoder.Decode(new(any)) != io.EOF {
 			return c.JSON(http.StatusBadRequest, map[string]string{"error": "invalid_json"})
 		}
-		if !legacyServer && input.LegacyKey != nil {
+		if input.LegacyKey != nil {
 			if key != "" || json.Unmarshal(input.LegacyKey, &key) != nil {
 				return c.JSON(http.StatusBadRequest, map[string]string{"error": "invalid_batch"})
 			}
@@ -105,12 +104,6 @@ func Controlled(s Store, options Options) http.Handler {
 		}
 		if err != nil {
 			return c.NoContent(503)
-		}
-		if legacyServer {
-			var id string
-			if json.Unmarshal(input.LegacyKey, &id) != nil || id != p.ID {
-				return c.NoContent(http.StatusForbidden)
-			}
 		}
 		if !p.Enabled {
 			return c.NoContent(403)
@@ -152,7 +145,5 @@ func Controlled(s Store, options Options) http.Handler {
 		return c.JSON(http.StatusOK, map[string]int{"inserted": inserted, "duplicates": len(b.Events) - inserted})
 	}
 	e.POST("/v1/events", accept)
-	// Only during the coordinated rollout, until both backend senders switch.
-	e.POST("/v1/server/events", accept)
 	return e
 }

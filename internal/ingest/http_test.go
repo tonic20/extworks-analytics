@@ -60,7 +60,7 @@ func TestWriteKeyRequired(t *testing.T) {
 	}
 	w := httptest.NewRecorder()
 	h.ServeHTTP(w, httptest.NewRequest("POST", "/v1/server/events", nil))
-	if w.Code != 401 {
+	if w.Code != 404 {
 		t.Errorf("unexpected legacy endpoint status %d", w.Code)
 	}
 }

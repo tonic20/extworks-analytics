@@ -87,7 +87,7 @@ func producerGuard(next echo.HandlerFunc) echo.HandlerFunc {
 	return func(c *echo.Context) error {
 		r := c.Request()
 		switch r.URL.Path {
-		case "/v1/events", "/v1/server/events":
+		case "/v1/events":
 			c.Response().Header().Set("Cache-Control", "no-store")
 			if _, kind := writeKey(r); kind == "server" && len(r.Header.Values("Origin")) > 0 {
 				return echo.ErrForbidden
