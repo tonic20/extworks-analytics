@@ -208,9 +208,8 @@ try {
   assert.match(check.url(), /days=1&includeToday=1/)
   const flow = randomUUID()
   const receipt = await page.request.post(process.argv[2] + '/v1/events', {
-    headers: { Origin: 'https://site.test' },
+    headers: { Origin: 'https://site.test', Authorization: 'Bearer pk_sample-board' },
     data: {
-      project: 'sample-board',
       channel: 'web',
       browser: 'chrome',
       events: [
@@ -378,7 +377,6 @@ try {
     const flow_id = randomUUID()
     const occurred_at = new Date().toISOString()
     const data = {
-      project: 'sample-editor',
       channel: 'extension',
       browser: 'chrome',
       version: '1.2.3',
@@ -395,7 +393,11 @@ try {
         { event_id: randomUUID(), flow_id, seq: 2, occurred_at, name: 'edit_failed', props: { reason } },
       ],
     }
-    const send = () => page.request.post(process.argv[2] + '/v1/events', { data })
+    const send = () =>
+      page.request.post(process.argv[2] + '/v1/events', {
+        data,
+        headers: { Authorization: 'Bearer pk_sample-editor' },
+      })
     assert.deepEqual(await (await send()).json(), { inserted: 2, duplicates: 0 })
     assert.deepEqual(await (await send()).json(), { inserted: 0, duplicates: 2 })
   }

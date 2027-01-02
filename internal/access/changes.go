@@ -181,7 +181,7 @@ func (s *Store) Preview(ctx context.Context, g Grant, in Preview) (Change, error
 		if in.Revision <= 0 {
 			return c, invalid
 		}
-		p, err := contracts.Lookup(ctx, s.Pool, in.ProjectID, false)
+		p, err := contracts.Lookup(ctx, s.Pool, in.ProjectID)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return c, Missing
 		}

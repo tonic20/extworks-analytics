@@ -3,7 +3,6 @@ package ingest
 import (
 	"context"
 	"crypto/sha256"
-	"crypto/subtle"
 	"net/http"
 	"strings"
 	"time"
@@ -18,10 +17,35 @@ type Options struct {
 	RequestsPerMinute, EventsPerMinute int
 }
 
-func authorized(r *http.Request, hash []byte) bool {
-	key, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
-	digest := sha256.Sum256([]byte(key))
-	return ok && subtle.ConstantTimeCompare(digest[:], hash) == 1
+// Only the database lookup authenticates a key. The prefix selects the lookup and quota.
+func writeKey(r *http.Request) (key, kind string) {
+	values := r.Header.Values("Authorization")
+	if len(values) != 1 {
+		return "", "invalid"
+	}
+	scheme, token, ok := strings.Cut(values[0], " ")
+	if !ok || !strings.EqualFold(scheme, "Bearer") || len(token) <= 3 || len(token) > 100 || strings.ContainsAny(token, " \t,") {
+		return "", "invalid"
+	}
+	switch token[:3] {
+	case "pk_":
+		return token, "public"
+	case "sk_":
+		return token, "server"
+	}
+	return "", "invalid"
+}
+
+func (s Store) lookupKey(ctx context.Context, key, kind string) (contracts.Settings, error) {
+	var settings contracts.Settings
+	var err error
+	if kind == "server" {
+		digest := sha256.Sum256([]byte(key))
+		err = s.Pool.QueryRow(ctx, "SELECT settings FROM projects WHERE server_hash=$1", digest[:]).Scan(&settings)
+	} else {
+		err = s.Pool.QueryRow(ctx, "SELECT settings FROM projects WHERE public_key=$1", key).Scan(&settings)
+	}
+	return settings, err
 }
 
 func firefoxOrigin(origin string) bool {
@@ -34,7 +58,7 @@ func firefoxOrigin(origin string) bool {
 func (s Store) cors() echo.MiddlewareFunc {
 	return middleware.CORSWithConfig(middleware.CORSConfig{
 		Skipper:      func(c *echo.Context) bool { return c.Request().URL.Path != "/v1/events" },
-		AllowMethods: []string{http.MethodPost}, AllowHeaders: []string{echo.HeaderContentType},
+		AllowMethods: []string{http.MethodPost}, AllowHeaders: []string{echo.HeaderContentType, "Authorization"},
 		UnsafeAllowOriginFunc: func(c *echo.Context, origin string) (string, bool, error) {
 			if origin == "null" || origin == contracts.FirefoxExtensionOrigins || len(c.Request().Header.Values("Origin")) != 1 {
 				return "", false, echo.NewHTTPError(403, "Origin not allowed")
@@ -62,9 +86,9 @@ func producerGuard(next echo.HandlerFunc) echo.HandlerFunc {
 	return func(c *echo.Context) error {
 		r := c.Request()
 		switch r.URL.Path {
-		case "/v1/events", "/v1/server/events":
+		case "/v1/events":
 			c.Response().Header().Set("Cache-Control", "no-store")
-			if r.URL.Path == "/v1/server/events" && r.Header.Get("Origin") != "" {
+			if _, kind := writeKey(r); kind == "server" && len(r.Header.Values("Origin")) > 0 {
 				return echo.ErrForbidden
 			}
 		case "/healthz", "/readyz":
@@ -75,14 +99,17 @@ func producerGuard(next echo.HandlerFunc) echo.HandlerFunc {
 	}
 }
 
-// Only the two producer paths reach the store. Preflights and probes are free.
+// Public and server traffic have independent budgets. Preflights and probes are free.
 func requestLimit(perMinute int) echo.MiddlewareFunc {
 	return middleware.RateLimiterWithConfig(middleware.RateLimiterConfig{
 		Skipper: func(c *echo.Context) bool {
 			r := c.Request()
 			return r.Method == http.MethodOptions || !strings.HasPrefix(r.URL.Path, "/v1/")
 		},
-		IdentifierExtractor: func(c *echo.Context) (string, error) { return c.Request().URL.Path, nil },
+		IdentifierExtractor: func(c *echo.Context) (string, error) {
+			_, kind := writeKey(c.Request())
+			return kind, nil
+		},
 		Store: middleware.NewRateLimiterMemoryStoreWithConfig(middleware.RateLimiterMemoryStoreConfig{
 			Rate: float64(perMinute) / 60, Burst: min(100, perMinute),
 		}),

@@ -143,10 +143,9 @@ func (p Settings) validateLabels() error {
 
 type Project struct {
 	Settings
-	PublicKey  string `json:"publicKey"`
-	HasSecret  bool   `json:"hasSecret"`
-	Revision   int64  `json:"revision"`
-	ServerHash []byte `json:"-"`
+	PublicKey string `json:"publicKey"`
+	HasSecret bool   `json:"hasSecret"`
+	Revision  int64  `json:"revision"`
 }
 
 var slug = regexp.MustCompile("^[a-z][a-z0-9-]{0,62}$")
@@ -275,12 +274,11 @@ func (p Settings) Validate() error {
 	return p.validateLabels()
 }
 
-const columns = `settings,coalesce(public_key,''),server_hash,revision`
+const columns = `settings,coalesce(public_key,''),server_hash IS NOT NULL,revision`
 
 func read(row pgx.CollectableRow) (Project, error) {
 	var p Project
-	err := row.Scan(&p.Settings, &p.PublicKey, &p.ServerHash, &p.Revision)
-	p.HasSecret = len(p.ServerHash) > 0
+	err := row.Scan(&p.Settings, &p.PublicKey, &p.HasSecret, &p.Revision)
 	return p, err
 }
 
@@ -292,12 +290,8 @@ func List(ctx context.Context, pool *pgxpool.Pool) ([]Project, error) {
 	return pgx.CollectRows(rows, read)
 }
 
-func Lookup(ctx context.Context, pool *pgxpool.Pool, id string, public bool) (Project, error) {
-	field := "id"
-	if public {
-		field = "public_key"
-	}
-	rows, err := pool.Query(ctx, "SELECT "+columns+" FROM projects WHERE "+field+"=$1", id)
+func Lookup(ctx context.Context, pool *pgxpool.Pool, id string) (Project, error) {
+	rows, err := pool.Query(ctx, "SELECT "+columns+" FROM projects WHERE id=$1", id)
 	if err != nil {
 		return Project{}, err
 	}

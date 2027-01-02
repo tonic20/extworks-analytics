@@ -59,7 +59,7 @@ func TestConcurrentApplyAndConflicts(t *testing.T) {
 	if _, err = apply(id); err == nil {
 		t.Fatal("missing audit rollback")
 	}
-	p, err := contracts.Lookup(ctx, s.Pool, in.ProjectID, false)
+	p, err := contracts.Lookup(ctx, s.Pool, in.ProjectID)
 	must(t, err)
 	if p.Revision != 2 || p.FeatureEvents == nil {
 		t.Fatal("mutation not rolled back")
@@ -68,7 +68,7 @@ func TestConcurrentApplyAndConflicts(t *testing.T) {
 	must(t, err)
 	_, err = apply(id)
 	must(t, err)
-	p, err = contracts.Lookup(ctx, s.Pool, in.ProjectID, false)
+	p, err = contracts.Lookup(ctx, s.Pool, in.ProjectID)
 	must(t, err)
 	if p.FeatureEvents != nil || p.Revision != 3 {
 		t.Fatal("automatic features not restored")

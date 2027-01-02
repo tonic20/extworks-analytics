@@ -77,6 +77,8 @@ The home page and dashboard sidebar link to two public references. Open **API do
 3. Follow the [synthetic request example](docs/backend.md#send-a-synthetic-request) to send a first event, or connect the [browser SDK](sdk/README.md).
 4. Open **View reports** and select **Today**. Visible reports check for new events every five seconds.
 
+Websites, extensions and backends all use `POST /v1/events`. Send the public write key or server key in `Authorization: Bearer <key>` and omit `project` from the JSON body. When upgrading, follow the [client migration notes](docs/sdk.md#access-and-keys).
+
 Stop the server with Ctrl+C. Run `docker stop analytics-dev` to remove the disposable database and its data. For persistent storage, use the [deployment guide](docs/production.md).
 
 ## How it works

@@ -13,7 +13,7 @@
 }
 
 {$API_HOST} {
-	@ingest path /v1/events /v1/server/events /healthz /readyz
+	@ingest path /v1/events /healthz /readyz
 	handle @ingest {
 		reverse_proxy app:8080 {
 			header_up -Cookie

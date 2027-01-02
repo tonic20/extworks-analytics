@@ -81,6 +81,27 @@ test('Consent, private context, withdrawal and failed erasure block delivery', a
   assert.notEqual(previous, JSON.parse(bodies[1]).installation_id)
 })
 
+test('Initial sends and retries use the bearer header and omit project from JSON', async () => {
+  const { options, flags } = setup()
+  const requests: Request[] = []
+  options.transport = async (url, init) => {
+    requests.push(new Request(url, init))
+    if (requests.length === 1) throw Error('offline')
+    return Response.json({ inserted: 1, duplicates: 0 })
+  }
+  const client = () => createAnalytics('pk_example', 'extension', options)
+  await client().begin().track('save')
+  flags.time += 6000
+  await client().flush()
+  assert.equal(requests.length, 2)
+  for (const request of requests) {
+    assert.equal(request.headers.get('authorization'), 'Bearer pk_example')
+    const body = await request.text()
+    assert.ok(!body.includes('pk_example'))
+    assert.ok(!Object.hasOwn(JSON.parse(body), 'project'))
+  }
+})
+
 test('Public key rotation preserves the project ID namespace', async () => {
   const { options, bodies } = setup()
   for (const [projectId, key] of [

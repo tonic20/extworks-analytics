@@ -22,7 +22,7 @@ The service uses one Go binary, one PostgreSQL database and one River worker. Th
 
 ## Boundaries and remaining risks
 
-- Echo routes collection and the admin UI separately. Host dispatch and static assets use the standard HTTP mux. SCS and pgxstore handle owner sessions. Echo handles admin CSRF checks and limits HTTP requests separately for login and each ingestion endpoint. The per-project event quota counts each event in a batch using `rate.Limiter.AllowN`.
+- Echo routes collection and the admin UI separately. Host dispatch and static assets use the standard HTTP mux. SCS and pgxstore handle owner sessions. Echo handles admin CSRF checks and limits HTTP requests separately for login, public keys and server keys. The per-project event quota counts each event in a batch using `rate.Limiter.AllowN`.
 - Keep pgx, Goose and River. A separate ORM, queue server and scheduler would add operational dependencies without removing the need for explicit SQL, deduplication or late-event handling.
 - The [report query](../internal/reports/query.go) reconstructs up to 90 days of attempts in memory. The worker also revisits the raw period hourly. The largest remaining cost is the full scan for a cold report or a journey page. Track peak memory, event growth and query latency as volume grows. If full scans become too slow, materialize completed attempts by project and day and rebuild the recent window for delayed events. Monitor the [cleanup backlog](production.md#deployment) separately.
 - A browser origin is not proof of authenticity. Treat public counts as untrusted observations. Keep private producer secrets server-side. Inspect proxy log fields and retention separately from application storage before enabling real telemetry.

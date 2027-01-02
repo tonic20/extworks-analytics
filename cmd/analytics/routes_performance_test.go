@@ -69,7 +69,7 @@ func measureRoutes(t *testing.T, base string, client *http.Client, session *http
 		req.Method = http.MethodOptions
 		req.Header.Set("Origin", "https://site.test")
 		req.Header.Set("Access-Control-Request-Method", "POST")
-		req.Header.Set("Access-Control-Request-Headers", "content-type")
+		req.Header.Set("Access-Control-Request-Headers", "authorization,content-type")
 		return req
 	}, 204, "")
 	measure(t, client, log, "login", 8, func(int) *http.Request {
@@ -175,12 +175,12 @@ func measureWrites(t *testing.T, base string, client *http.Client, session *http
 					batch.Events = append(batch.Events, event)
 				}
 			}
+			req := post("/v1/events", batch)
 			if channel == "event" {
-				req := post("/v1/server/events", batch)
 				req.Header.Set("Authorization", "Bearer "+receipt.Secret)
 				return req
 			}
-			req := post("/v1/events", batch)
+			req.Header.Set("Authorization", "Bearer pk_"+batch.Project)
 			req.Header.Set("Origin", "https://site.test")
 			return req
 		}

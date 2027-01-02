@@ -35,9 +35,13 @@ The SDK checks names and properties before queuing. The collector independently 
 
 ## Access and keys
 
-Public write keys can be embedded in client code. They cannot read reports or authenticate a sender. Echo handles CORS preflights for `POST /v1/events` using the union of enabled project origins. The POST handler checks the resolved project again. Web requests must provide an allowed origin. Requests with no Origin may come from extension and event-only clients. CORS is a browser policy and cannot stop a non-browser sender from forging an origin.
+All producers send JSON to `POST /v1/events` with `Authorization: Bearer <key>`. The key selects the project. Omit `project` from the request body. Forward the Authorization header through any proxy and keep it out of logs.
 
-For trusted producers, issue a server key. POST JSON to `/v1/server/events` using the stable project ID and `Authorization: Bearer <secret>`. This endpoint rejects browser origins. Only the digest is stored. Copy the secret once and keep it outside browser code, logs and Git.
+Public write keys (`pk_…`) can be embedded in client code. They cannot read reports or authenticate a sender. The SDK reads the public key from its `project` setting and adds the header automatically. CORS preflights allow `Authorization` and `Content-Type` for registered origins. The collector checks the specific project's origins on POST. Web requests require an allowed origin. Extension and event-only clients may omit it.
+
+For trusted producers, issue a server key (`sk_…`) and omit the Origin header. Only the digest is stored. Copy the secret once and keep it outside browser code, logs and Git. Mark events that require backend confirmation as `serverOnly`.
+
+When upgrading, run the database migrations and coordinate the collector and producer updates. Use SDK 0.6.0 or later. Existing SDK configurations and keys still work. Update custom transports to forward the SDK headers. For direct HTTP clients, move public keys into the bearer header, switch backend requests to the shared URL and remove `project` from every batch. Older clients that send the key in JSON cannot submit events to the updated collector.
 
 Rotation or revocation invalidates the previous key immediately. Update the caller with the new key and keep `projectId` stable for retention. Pausing a project stops collection and keeps reports available. Concurrent edits use a revision check. Reload before retrying a stale edit.
 

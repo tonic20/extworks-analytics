@@ -59,7 +59,7 @@ func Seed(t *testing.T, p *pgxpool.Pool, origins ...string) {
 		if err := cfg.Validate(); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := p.Exec(t.Context(), "INSERT INTO projects(id,settings,public_key) VALUES($1,$2,$1)", cfg.ID, cfg); err != nil {
+		if _, err := p.Exec(t.Context(), "INSERT INTO projects(id,settings,public_key) VALUES($1,$2,$3)", cfg.ID, cfg, "pk_"+cfg.ID); err != nil {
 			t.Fatal(err)
 		}
 	}

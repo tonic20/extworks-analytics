@@ -51,7 +51,6 @@ curl -fsS "$base/healthz"
 curl -fsS "$base/readyz"
 body=$(cat <<JSON
 {
-  "project": "$PUBLIC_KEY",
   "channel": "extension",
   "browser": "firefox",
   "version": "1.3.0",
@@ -67,7 +66,8 @@ body=$(cat <<JSON
 JSON
 )
 for attempt in 1 2; do
-  curl -fsS -H 'Content-Type: application/json' --data-binary "$body" "$base/v1/events"
+  curl -fsS -H "Authorization: Bearer $PUBLIC_KEY" -H 'Content-Type: application/json' \
+    --data-binary "$body" "$base/v1/events"
 done
 ```
 
@@ -81,7 +81,9 @@ psql "$DATABASE_URL" -c 'SELECT project, name, count(*) FROM events GROUP BY pro
 
 - `GET /healthz` checks the HTTP process. `GET /readyz` checks access to the expected tables. A failed readiness check returns 503.
 - `POST /v1/events` accepts one JSON object, up to 64 KiB and 1–50 events. Send uncompressed JSON. The HTTP handler ignores query parameters.
-- The public endpoint accepts a project write key in `project`. Browsers are `chrome`, `firefox`, `edge`, `safari` and `other`. Send lower-case UUIDv4 identifiers. For extensions, supply a version with two to four numeric parts of up to five digits. Send an installation ID by default. To measure only the steps within an individual attempt, send `"unlinked": true` and omit the installation ID on every batch of that extension flow. These attempts appear in funnels and version reports and are excluded from retention. Web requests require an allowed origin and omit version. For web requests, supply `installation_id` only for projects with web retention enabled.
+- Send one `Authorization: Bearer <key>` header. The collector identifies the project by the key and rejects a `project` field in the body. Public keys (`pk_…`) and server keys (`sk_…`) have separate request and event quotas.
+- With a public key, supply an allowed `Origin` for the web channel. Any supplied origin must match the project. With a server key, omit `Origin`. Only a server key can submit events marked `serverOnly`.
+- Browsers are `chrome`, `firefox`, `edge`, `safari` and `other`. Send lower-case UUIDv4 identifiers. For extensions, supply a version with two to four numeric parts of up to five digits. Send an installation ID by default. To measure only the steps within an individual attempt, send `"unlinked": true` and omit the installation ID on every batch of that extension flow. These attempts appear in funnels and version reports and are excluded from retention. Web requests omit version. For web requests, supply `installation_id` only for projects with web retention enabled.
 - Use positive sequence numbers unique within a flow. Send RFC 3339 timestamps within the 24-hour retry window with five minutes of clock tolerance. Delivery order is independent of sequence order. Preserve the original IDs, timestamps and dimensions on retries.
 - Register allowed events, ordered steps and optional property values in [Manage projects](sdk.md). Unknown fields and unregistered values fail the whole batch.
 - The service stores dimensions on the first arrival for each flow and rejects later mismatches. Reconstruct attempts using the actual start event and its timestamp. A flow row alone does not count as an attempt.
@@ -90,8 +92,11 @@ psql "$DATABASE_URL" -c 'SELECT project, name, count(*) FROM events GROUP BY pro
 |---|---|---|
 | 200 | Committed. The response includes inserted and duplicate counts. | Remove the acknowledged events from the buffer. |
 | 400 | Invalid JSON or contract | Correct the producer. Do not retry unchanged. |
+| 401 | Missing, invalid or revoked key | Check the bearer header and update the key. |
+| 403 | Disabled project, forbidden origin or event restricted to the server | Check project settings and which key the producer uses. |
 | 409 | Changed flow dimensions, reused sequence or changed event under the same ID | Inspect producer ID handling. The batch rolled back. |
 | 413 / 415 | Payload too large or unsupported representation | Split the batch or send plain JSON. |
+| 429 | Rate limit reached | Retry with backoff and respect `Retry-After` when present. |
 | 503 or lost response | Storage unavailable or outcome unknown | Retry the same payload with backoff while consent and the retry window remain valid. |
 
 ## Verify locally
@@ -117,7 +122,7 @@ fields are `error`, `stop`, `dimension`, `featureEvents`, `errorReasons` and `al
 The same event can advance multiple funnels in one flow. The primary goal drives retention.
 
 Send events once with the project key. Set `serverOnly: true` in an event rule to
-require the server endpoint and exclude installation IDs. Additional all-time funnels
+require a server key and exclude installation IDs. Additional all-time funnels
 require server-only web events. Keep their steps and features registered to preserve
 them during cleanup. The primary funnel must be time-limited when adding other funnels.
 

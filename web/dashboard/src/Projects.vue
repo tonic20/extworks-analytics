@@ -470,7 +470,10 @@ function dashboard() {
           <section class="card fields" v-if="form.revision">
             <h2 class="row"><KeyRound :size="18" />Project keys</h2>
             <h3>Public write key</h3>
-            <small>Use this key as the SDK project argument. It cannot read reports.</small>
+            <small
+              >Use this key as the SDK project argument. The SDK sends it as a Bearer token to
+              /v1/events.</small
+            >
             <code v-if="form.publicKey">{{ form.publicKey }}</code>
             <div class="row wrap">
               <button class="link" v-if="form.publicKey" @click="copy(form.publicKey)">
@@ -495,8 +498,8 @@ function dashboard() {
             </details>
             <h3>Server key</h3>
             <small
-              >Use the project ID and a Bearer token on the server endpoint. Keep this secret out of
-              browser code.</small
+              >Send this key as a Bearer token to /v1/events from your backend. Omit the Origin header
+              and keep the key out of browser code.</small
             >
             <div v-if="secret" class="reveal">
               <strong>Copy now. This key is shown once.</strong><code>{{ secret }}</code

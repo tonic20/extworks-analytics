@@ -32,7 +32,7 @@ func requireMatch(row pgx.Row) error {
 // A separate comparison after each insert sees concurrent commits under
 // READ COMMITTED without rewriting rows when clients retry.
 func (s Store) Insert(ctx context.Context, b Batch) (int, error) {
-	p, err := contracts.Lookup(ctx, s.Pool, b.Project, false)
+	p, err := contracts.Lookup(ctx, s.Pool, b.Project)
 	if err != nil {
 		return 0, err
 	}

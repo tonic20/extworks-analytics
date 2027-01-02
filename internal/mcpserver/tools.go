@@ -287,7 +287,7 @@ func (c *call) project(ctx context.Context, id string) (contracts.Project, error
 	if !c.g.Can(id) {
 		return contracts.Project{}, access.Missing
 	}
-	p, err := contracts.Lookup(ctx, c.store.Pool, id, false)
+	p, err := contracts.Lookup(ctx, c.store.Pool, id)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return p, access.Missing
 	}

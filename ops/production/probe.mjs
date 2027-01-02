@@ -91,8 +91,9 @@ const options = {
     },
   },
   async transport(_, init) {
-    const res = await call(api, '/v1/events', init.body, json)
-    requests.push({ body: init.body, status: res.status })
+    const headers = { ...json, ...init.headers }
+    const res = await call(api, '/v1/events', init.body, headers)
+    requests.push({ body: init.body, headers, status: res.status })
     return new Response(res.text, { status: res.status })
   },
 }
@@ -150,7 +151,7 @@ assert.equal(requests.length, 7)
 assert.ok(requests.every((r) => r.status === 200))
 const start = performance.now()
 for (let group = 0; group < 8; group++) {
-  const replies = await Promise.all(requests.map((r) => call(api, '/v1/events', r.body, json)))
+  const replies = await Promise.all(requests.map((r) => call(api, '/v1/events', r.body, r.headers)))
   for (const res of replies) assert.deepEqual(JSON.parse(res.text), { duplicates: 1, inserted: 0 })
 }
 console.log(

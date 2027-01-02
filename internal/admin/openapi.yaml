@@ -11,7 +11,7 @@ info:
     For subsequent JSON writes, send the dashboard's `csrf-token` meta value in
     `X-CSRF-Token`. Request bodies must fit in 64 KiB.
 
-    Examples use synthetic identifiers. Replace sample keys, generate fresh UUIDs and
+    Examples use synthetic identifiers. Supply a write key, generate fresh UUIDs and
     set timestamps to the current UTC time before sending a new batch.
 servers:
   - url: /
@@ -39,11 +39,17 @@ paths:
     post:
       operationId: collectEvents
       tags: [Events]
-      summary: Send browser or extension events
+      summary: Send events from a website, extension or backend
       description: |
-        Set `project` to the public write key. The web channel requires an allowed
-        Origin. Any supplied Origin must match the project. Server-only events are rejected.
-      security: []
+        Send one `Authorization: Bearer <key>` header. The key identifies the project.
+        Omit `project` from the JSON body.
+
+        - Public key (`pk_…`): web requests require an allowed Origin. Any supplied Origin
+          must match the project. Events marked `serverOnly` are rejected.
+        - Server key (`sk_…`): send from a trusted backend without Origin.
+          Events marked `serverOnly` exclude installation IDs and the extension channel.
+      security:
+        - writeKey: []
       parameters:
         - name: Origin
           in: header
@@ -57,7 +63,6 @@ paths:
               extension:
                 summary: Start an extension attempt
                 value:
-                  project: pk_example
                   channel: extension
                   browser: firefox
                   version: '1.3.0'
@@ -71,58 +76,28 @@ paths:
               standalone:
                 summary: Count a standalone event
                 value:
-                  project: pk_example
                   channel: event
                   browser: chrome
                   events:
                     - event_id: aae75cfe-1263-4775-b7c1-aabd75a49fad
                       occurred_at: '2026-01-01T12:00:00Z'
                       name: help_opened
+              backend:
+                summary: Confirm a web goal from a trusted backend
+                value:
+                  channel: web
+                  browser: other
+                  events:
+                    - event_id: d6b4c823-3fad-4bdf-b37e-36ce65a71698
+                      flow_id: e00f282f-0bbc-41f2-b516-368fab162d35
+                      seq: 2
+                      occurred_at: '2026-01-01T12:01:00Z'
+                      name: completed
       responses:
         '200': { $ref: '#/components/responses/Committed' }
         '400': { $ref: '#/components/responses/InvalidBatch' }
-        '403': { description: 'Unknown key, disabled project, disallowed origin or server-only event.' }
-        '409': { $ref: '#/components/responses/IdentityConflict' }
-        '413': { $ref: '#/components/responses/TooLarge' }
-        '415': { $ref: '#/components/responses/UnsupportedMedia' }
-        '429': { $ref: '#/components/responses/RateLimit' }
-        '503': { $ref: '#/components/responses/Unavailable' }
-  /v1/server/events:
-    servers:
-      - url: https://{apiHost}
-        variables:
-          apiHost: { default: api.example.org, description: Collector hostname }
-      - url: /
-        description: Local development
-    post:
-      operationId: collectServerEvents
-      tags: [Events]
-      summary: Send events from a trusted backend
-      description: |
-        Set `project` to the project ID and send its server key as a bearer token.
-        Omit Origin. Server-only events exclude installation IDs and the extension channel.
-      security:
-        - serverKey: []
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: { $ref: '#/components/schemas/Batch' }
-            example:
-              project: sample-board
-              channel: web
-              browser: other
-              events:
-                - event_id: d6b4c823-3fad-4bdf-b37e-36ce65a71698
-                  flow_id: e00f282f-0bbc-41f2-b516-368fab162d35
-                  seq: 2
-                  occurred_at: '2026-01-01T12:01:00Z'
-                  name: completed
-      responses:
-        '200': { $ref: '#/components/responses/Committed' }
-        '400': { $ref: '#/components/responses/InvalidBatch' }
-        '401': { description: Missing or invalid server key for this project. }
-        '403': { description: Disabled project or Origin supplied. }
+        '401': { description: 'Missing, invalid or revoked bearer key.' }
+        '403': { description: 'Disabled project, disallowed origin or server-only event with a public key.' }
         '409': { $ref: '#/components/responses/IdentityConflict' }
         '413': { $ref: '#/components/responses/TooLarge' }
         '415': { $ref: '#/components/responses/UnsupportedMedia' }
@@ -462,10 +437,10 @@ components:
       in: cookie
       name: analytics_session
       description: HTTP-only session cookie issued at login.
-    serverKey:
+    writeKey:
       type: http
       scheme: bearer
-      description: Project server key. Keep it on the backend.
+      description: Public write key (pk_…) or secret server key (sk_…). Keep server keys on the backend.
   parameters:
     ProjectId:
       name: id
@@ -544,13 +519,8 @@ components:
     Batch:
       type: object
       additionalProperties: false
-      required: [project, channel, browser, events]
+      required: [channel, browser, events]
       properties:
-        project:
-          type: string
-          minLength: 1
-          maxLength: 100
-          description: Public write key for browser requests or project ID for server requests.
         channel: { type: string, enum: [extension, web, event] }
         browser: { type: string, enum: [chrome, firefox, edge, safari, other] }
         version:

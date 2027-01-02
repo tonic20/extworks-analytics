@@ -11,7 +11,7 @@ import (
 
 type Batch struct {
 	Unlinked       bool    `json:"unlinked,omitempty"`
-	Project        string  `json:"project"`
+	Project        string  `json:"-"` // Resolved from the write key before validation.
 	Channel        string  `json:"channel"`
 	Browser        string  `json:"browser"`
 	Version        string  `json:"version,omitempty"`

@@ -62,6 +62,11 @@ func Controlled(s Store, options Options) http.Handler {
 	})
 	accept := func(c *echo.Context) error {
 		r := c.Request()
+		key, kind := writeKey(r)
+		if key == "" {
+			c.Response().Header().Set("WWW-Authenticate", "Bearer")
+			return c.NoContent(http.StatusUnauthorized)
+		}
 		content, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
 		if err != nil || content != "application/json" || r.Header.Get("Content-Encoding") != "" {
 			return c.JSON(http.StatusUnsupportedMediaType, map[string]string{"error": "expected_json"})
@@ -76,26 +81,23 @@ func Controlled(s Store, options Options) http.Handler {
 		if err != nil || decoder.Decode(&b) != nil || decoder.Decode(new(any)) != io.EOF {
 			return c.JSON(http.StatusBadRequest, map[string]string{"error": "invalid_json"})
 		}
-		if b.Project == "" || len(b.Project) > 100 {
-			return c.NoContent(400)
-		}
 		ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
 		defer cancel()
-		public := c.Path() == "/v1/events"
-		p, err := contracts.Lookup(ctx, s.Pool, b.Project, public)
-		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
-			return c.NoContent(503)
+		p, err := s.lookupKey(ctx, key, kind)
+		if errors.Is(err, pgx.ErrNoRows) {
+			c.Response().Header().Set("WWW-Authenticate", "Bearer")
+			return c.NoContent(http.StatusUnauthorized)
 		}
-		if !public && !authorized(r, p.ServerHash) {
-			return c.NoContent(401)
+		if err != nil {
+			return c.NoContent(503)
 		}
 		if !p.Enabled {
 			return c.NoContent(403)
 		}
-		if public && !b.acceptsOrigin(r.Header.Get("Origin"), p.Settings) {
-			return c.NoContent(403)
-		}
-		if public {
+		if kind == "public" {
+			if !b.acceptsOrigin(r.Header.Get("Origin"), p) {
+				return c.NoContent(403)
+			}
 			for _, event := range b.Events {
 				if p.Events[event.Name].ServerOnly {
 					return c.NoContent(403)
@@ -103,11 +105,11 @@ func Controlled(s Store, options Options) http.Handler {
 			}
 		}
 		b.Project = p.ID
-		if b.Validate(time.Now(), p.Settings) != nil {
+		if b.Validate(time.Now(), p) != nil {
 			return c.JSON(http.StatusBadRequest, map[string]string{"error": "invalid_batch"})
 		}
 		// Allocate only after resolving a persisted project, never for arbitrary keys.
-		bucketID := c.Path() + "/" + p.ID
+		bucketID := kind + "/" + p.ID
 		bucket, ok := limiter.Load(bucketID)
 		if !ok {
 			bucket, _ = limiter.LoadOrStore(bucketID, rate.NewLimiter(rate.Limit(options.EventsPerMinute)/60, min(1000, options.EventsPerMinute)))
@@ -129,6 +131,5 @@ func Controlled(s Store, options Options) http.Handler {
 		return c.JSON(http.StatusOK, map[string]int{"inserted": inserted, "duplicates": len(b.Events) - inserted})
 	}
 	e.POST("/v1/events", accept)
-	e.POST("/v1/server/events", accept)
 	return e
 }

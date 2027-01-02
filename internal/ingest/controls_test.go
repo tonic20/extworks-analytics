@@ -23,7 +23,7 @@ func TestServerFunnelIsolation(t *testing.T) {
 	if err := parent.Validate(); err != nil {
 		t.Fatal(err)
 	}
-	key := rand.Text()
+	key := "sk_" + rand.Text()
 	hash := sha256.Sum256([]byte(key))
 	if _, err := s.Pool.Exec(t.Context(), "UPDATE projects SET settings=$1,server_hash=$2 WHERE id=$3", parent, hash[:], parent.ID); err != nil {
 		t.Fatal(err)
@@ -34,14 +34,11 @@ func TestServerFunnelIsolation(t *testing.T) {
 	b.Events[0].Name, b.Events[0].Props = "joined", nil
 	send := func(public bool, want int) {
 		t.Helper()
-		path := "/v1/server/events"
-		if public {
-			path = "/v1/events"
-		}
 		body, _ := json.Marshal(b)
-		r := httptest.NewRequest("POST", path, strings.NewReader(string(body)))
+		r := httptest.NewRequest("POST", "/v1/events", strings.NewReader(string(body)))
 		r.Header.Set("Content-Type", "application/json")
 		if public {
+			r.Header.Set("Authorization", "Bearer pk_"+parent.ID)
 			r.Header.Set("Origin", parent.Origins[0])
 		} else {
 			r.Header.Set("Authorization", "Bearer "+key)
@@ -64,7 +61,7 @@ func TestServerFunnelIsolation(t *testing.T) {
 
 func TestProducerControls(t *testing.T) {
 	s := testStore(t)
-	token := rand.Text() + rand.Text()
+	token := "sk_" + rand.Text() + rand.Text()
 	const site = "https://site.test"
 	hash := sha256.Sum256([]byte(token))
 	if _, err := s.Pool.Exec(t.Context(), "UPDATE projects SET server_hash=$1 WHERE id='sample-board'", hash[:]); err != nil {
@@ -79,49 +76,54 @@ func TestProducerControls(t *testing.T) {
 		t.Fatal("installation on anonymous event")
 	}
 	b.InstallationID = ""
-	send := func(method, path, origin, key string, want int) string {
+	send := func(method, origin, key string, want int) string {
 		t.Helper()
 		data, _ := json.Marshal(b)
-		r := httptest.NewRequest(method, path, strings.NewReader(string(data)))
+		r := httptest.NewRequest(method, "/v1/events", strings.NewReader(string(data)))
 		r.Header.Set("Content-Type", "application/json")
-		r.Header.Set("Origin", origin)
-		r.Header.Set("Authorization", "Bearer "+key)
+		if origin != "" {
+			r.Header.Set("Origin", origin)
+		}
+		if key != "" {
+			r.Header.Set("Authorization", "Bearer "+key)
+		}
 		r.Header.Set("Access-Control-Request-Method", "POST")
-		r.Header.Set("Access-Control-Request-Headers", "content-type")
+		r.Header.Set("Access-Control-Request-Headers", "authorization,content-type")
 		w := httptest.NewRecorder()
 		h.ServeHTTP(w, r)
 		if w.Code != want {
-			t.Fatalf("%s %s: got %d, want %d", method, path, w.Code, want)
+			t.Fatalf("%s: got %d, want %d", method, w.Code, want)
 		}
 		if want == 429 && w.Header().Get("Retry-After") == "" {
 			t.Fatal("missing retry interval")
 		}
-		if want == 204 && w.Header().Get("Access-Control-Allow-Origin") != site {
+		if want == 204 && (w.Header().Get("Access-Control-Allow-Origin") != site ||
+			!strings.Contains(strings.ToLower(w.Header().Get("Access-Control-Allow-Headers")), "authorization")) {
 			t.Fatal("missing CORS")
 		}
 		return w.Body.String()
 	}
-	const client = "/v1/events"
-	const server = "/v1/server/events"
-	send("OPTIONS", client, site, "", 204)
-	send("POST", client, "null", "", 403)
-	send("POST", client, "https://other.test", "", 403)
-	send("POST", server, site, token, 403)
-	send("POST", server, "", "", 401)
-	send("POST", server, "", "incorrect", 401)
-	send("POST", server, "", token, 200)
-	if !strings.Contains(send("POST", client, site, "", 200), `"duplicates":1`) {
+	const public = "pk_sample-board"
+	send("OPTIONS", site, "", 204)
+	send("POST", "null", public, 403)
+	send("POST", "https://other.test", public, 403)
+	send("POST", site, token, 403)
+	send("POST", "", "", 401)
+	send("POST", "", "sk_incorrect", 401)
+	send("POST", "", token, 200)
+	if !strings.Contains(send("POST", site, public, 200), `"duplicates":1`) {
 		t.Fatal("retry double counted")
 	}
 	b.Events[0].Props["mode"] = "simple"
-	send("POST", client, site, "", 409)
-	send("POST", client, site, "", 429)
+	send("POST", site, public, 409)
+	send("POST", site, public, 429)
+	send("POST", "", token, 409)
 	b.Events[0].Seq = 1
-	send("POST", client, site, "", 400)
-	send("POST", client, site, "", 429)
+	send("POST", site, public, 400)
+	send("POST", site, public, 429)
 	// Exhausting the client request budget must not block preflights or server traffic.
-	send("OPTIONS", client, site, "", 204)
-	send("POST", server, "", token, 400)
+	send("OPTIONS", site, "", 204)
+	send("POST", "", token, 400)
 	var n int
 	if err := s.Pool.QueryRow(t.Context(), "SELECT (SELECT count(*) FROM flows)+(SELECT count(*) FROM events)").Scan(&n); err != nil || n != 0 {
 		t.Fatal("unexpected linked events", n, err)
@@ -138,6 +140,9 @@ func TestFirefoxInstallationOrigins(t *testing.T) {
 		data, _ := json.Marshal(b)
 		r := httptest.NewRequest(method, "/v1/events", strings.NewReader(string(data)))
 		r.Header.Set("Content-Type", "application/json")
+		if method == "POST" {
+			r.Header.Set("Authorization", "Bearer pk_"+b.Project)
+		}
 		r.Header.Set("Origin", from)
 		r.Header.Set("Access-Control-Request-Method", "POST")
 		w := httptest.NewRecorder()
@@ -185,6 +190,7 @@ func TestWebProducer(t *testing.T) {
 		data, _ := json.Marshal(b)
 		r := httptest.NewRequest("POST", "/v1/events", strings.NewReader(string(data)))
 		r.Header.Set("Content-Type", "application/json")
+		r.Header.Set("Authorization", "Bearer pk_"+b.Project)
 		r.Header.Set("Origin", origin)
 		w := httptest.NewRecorder()
 		h.ServeHTTP(w, r)

@@ -23,11 +23,38 @@ func TestMigrationLifecycle(t *testing.T) {
 		if err := Status(ctx, pool, &out); err != nil {
 			t.Fatal(err, out.String())
 		}
-		for _, name := range []string{"001_events.sql", "002_activity.sql", "003_anonymous.sql", "004_remove_unused_index.sql", "005_projects.sql", "006_owner_sessions.sql", "007_scs_sessions.sql", "008_unlinked_extensions.sql", "009_agent_access.sql", "River"} {
+		for _, name := range []string{"001_events.sql", "002_activity.sql", "003_anonymous.sql", "004_remove_unused_index.sql", "005_projects.sql", "006_owner_sessions.sql", "007_scs_sessions.sql", "008_unlinked_extensions.sql", "009_agent_access.sql", "010_server_key_lookup.sql", "River"} {
 			if !strings.Contains(out.String(), name) {
 				t.Fatal(out.String())
 			}
 		}
+	}
+}
+
+func TestServerKeyUpgrade(t *testing.T) {
+	ctx, pool := t.Context(), testdb.Pool(t)
+	p, err := provider(pool)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = p.Close() }()
+	if _, err := p.UpTo(ctx, 9); err != nil {
+		t.Fatal(err)
+	}
+	testdb.Seed(t, pool)
+	const assign = "UPDATE projects SET server_hash=sha256('synthetic'::bytea) WHERE id=$1"
+	if _, err := pool.Exec(ctx, assign, "sample-board"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := p.UpTo(ctx, 10); err != nil {
+		t.Fatal(err)
+	}
+	var id string
+	if err := pool.QueryRow(ctx, "SELECT id FROM projects WHERE server_hash=sha256('synthetic'::bytea)").Scan(&id); err != nil || id != "sample-board" {
+		t.Fatal("existing server key did not resolve after upgrade", id, err)
+	}
+	if _, err := pool.Exec(ctx, assign, "sample-store"); err == nil {
+		t.Fatal("a server key must identify a single project")
 	}
 }
 

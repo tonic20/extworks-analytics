@@ -90,14 +90,15 @@ export function createAnalytics(project: string, channel: Channel, options: Opti
     if (!state.batches.length) return local.remove(key)
     await local.set({ [key]: JSON.stringify(state) })
   }
-  async function send(batch: Envelope) {
+  // Keep the durable queue compatible with earlier SDKs. Only send the key in the header.
+  async function send({ project: writeKey, ...batch }: Envelope) {
     const controller = new AbortController()
     const timeout = setTimeout(() => controller.abort(), bestEffort ? 2000 : 8000)
     active.add(controller)
     try {
       const response = await (options.transport ?? fetch)(options.endpoint, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + writeKey },
         body: JSON.stringify(batch),
         credentials: 'omit',
         referrerPolicy: 'no-referrer',

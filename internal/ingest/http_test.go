@@ -11,6 +11,7 @@ import (
 func post(h http.Handler, body, content string) *httptest.ResponseRecorder {
 	r := httptest.NewRequest(http.MethodPost, "/v1/events", strings.NewReader(body))
 	r.Header.Set("Content-Type", content)
+	r.Header.Set("Authorization", "Bearer pk_sample-board")
 	w := httptest.NewRecorder()
 	h.ServeHTTP(w, r)
 	return w
@@ -26,6 +27,7 @@ func TestHTTPValidation(t *testing.T) {
 		{string(valid), "text/plain", 415},
 		{strings.Repeat(" ", 65537), "application/json", 413},
 		{"{}", "application/json", 400},
+		{strings.Replace(string(valid), "{", `{"project":"pk_sample-board",`, 1), "application/json", 400},
 		{string(valid) + "{}", "application/json", 400},
 		{strings.Replace(string(valid), "{", "\"INVALID\":", 1), "application/json", 400},
 		{strings.Replace(string(valid), "{", `{"private":"secret",`, 1), "application/json", 400},
@@ -35,6 +37,31 @@ func TestHTTPValidation(t *testing.T) {
 		if w.Code != tc.status || strings.Contains(w.Body.String(), "secret") {
 			t.Errorf("want %d, got %d: %s", tc.status, w.Code, w.Body.String())
 		}
+	}
+}
+
+func TestWriteKeyRequired(t *testing.T) {
+	h := Handler(testStore(t))
+	body, _ := json.Marshal(sample())
+	for _, headers := range [][]string{
+		nil, {"Basic pk_sample-board"}, {"Bearer sample-board"}, {"Bearer pk_unknown"},
+		{"Bearer sk_unknown"}, {"Bearer pk_sample-board", "Bearer sk_other"},
+	} {
+		r := httptest.NewRequest("POST", "/v1/events?project=pk_sample-board", strings.NewReader(string(body)))
+		r.Header.Set("Content-Type", "application/json")
+		for _, value := range headers {
+			r.Header.Add("Authorization", value)
+		}
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		if w.Code != 401 || w.Header().Get("WWW-Authenticate") != "Bearer" {
+			t.Errorf("expected a bearer challenge, got %d", w.Code)
+		}
+	}
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, httptest.NewRequest("POST", "/v1/server/events", nil))
+	if w.Code != 404 {
+		t.Errorf("unexpected legacy endpoint status %d", w.Code)
 	}
 }
 

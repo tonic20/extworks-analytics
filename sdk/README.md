@@ -3,7 +3,7 @@
 A dependency-free ESM client for websites and extension background contexts. This repository mirrors SDK releases with their TypeScript sources, tests, compiled JavaScript and type declarations. Install a tagged release directly from GitHub.
 
 ```sh
-npm install @extworks/analytics@https://codeload.github.com/tonic20/extworks-analytics-sdk/tar.gz/refs/tags/v0.5.0
+npm install @extworks/analytics@https://codeload.github.com/tonic20/extworks-analytics-sdk/tar.gz/refs/tags/v0.6.0
 ```
 
 Commit your package lock and bundle the SDK with the application. The installed client needs no GitHub credentials or runtime access to GitHub. The npm package is marked private to prevent accidental publication to the npm registry.
@@ -11,6 +11,8 @@ Commit your package lock and bundle the SDK with the application. The installed 
 For local development, use Node.js 24 and run `npm ci`, `npm test` and `npm run build`.
 
 Use **Manage projects** in the dashboard to create a project, register allowed origins and events, and copy the SDK configuration. Keep server secrets out of the browser.
+
+Version 0.6.0 requires a collector that accepts bearer keys on `POST /v1/events`. Keep the public write key (`pk_…`) in the SDK's `project` setting. The SDK sends it in `Authorization: Bearer <key>` and omits `project` from the JSON body, including retries of previously queued events. Custom transports must forward the supplied headers. For backend integrations, use the same path directly with a server key (`sk_…`) and no Origin header.
 
 ## Websites
 

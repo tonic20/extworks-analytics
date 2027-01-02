@@ -185,8 +185,6 @@ func TestRuntimeProjects(t *testing.T) {
 	const root = "/admin/api/projects"
 	const op = root + "/draft/keys/"
 	const siteURL = "https://service.test"
-	const pub = "/v1/events"
-	const server = "/v1/server/events"
 	call("GET", root+"/draft/icon", "", "", "", 401)
 	call("GET", root, "", "", "", 401)
 	call("POST", root, "{}", "", "", 401)
@@ -214,16 +212,14 @@ func TestRuntimeProjects(t *testing.T) {
 		t.Fatal("missing public key")
 	}
 	now := time.Now().UTC().Format(time.RFC3339)
-	batch := func(k string) string {
-		return fmt.Sprintf(`{"project":%q,"channel":"web","browser":"other","events":[{"name":"start","occurred_at":%q,"event_id":"ea4a01f4-03ee-4bc4-8420-64c5343e79f7","flow_id":"d6222215-28ff-4f4e-9dc1-a6395e531ee5","seq":1}]}`, k, now)
-	}
-	send := func(k, origin string, want int) { t.Helper(); call("POST", pub, batch(k), origin, "", want) }
+	batch := fmt.Sprintf(`{"channel":"web","browser":"other","events":[{"name":"start","occurred_at":%q,"event_id":"ea4a01f4-03ee-4bc4-8420-64c5343e79f7","flow_id":"d6222215-28ff-4f4e-9dc1-a6395e531ee5","seq":1}]}`, now)
+	send := func(k, origin string, want int) { t.Helper(); call("POST", "/v1/events", batch, origin, k, want) }
 	send(key, "", 403)
 	send(key, siteURL, 200)
 	post(op+"unknown", "{}", 404)
 	rotate := func(action string, rev int) string { return post(op+action, fmt.Sprintf(`{"revision":%d}`, rev), 200) }
 	rotate("rotate-public", 1)
-	send(key, siteURL, 403)
+	send(key, siteURL, 401)
 	post(op+"revoke-public", `{"revision":1}`, 409)
 	result := rotate("rotate-server", 2)
 	var issued struct{ Secret, PublicKey string }
@@ -235,13 +231,13 @@ func TestRuntimeProjects(t *testing.T) {
 	if strings.Contains(list, issued.Secret) || strings.Contains(list, "server_hash") {
 		t.Fatal("credential leak")
 	}
-	payload := batch("draft")
-	call("POST", server, payload, "", issued.Secret, 200)
+	send(issued.Secret, "", 200)
 	rotate("revoke-server", 3)
-	call("POST", server, payload, "", issued.Secret, 401)
+	send(issued.Secret, "", 401)
 	post(root, strings.Replace(settings, `"enabled":true`, `"enabled":false,"revision":4`, 1), 200)
 	send(issued.PublicKey, siteURL, 403)
 	rotate("revoke-public", 5)
+	send(issued.PublicKey, "", 401)
 	if strings.Contains(call("GET", root, "", "", "", 200).Body.String(), issued.PublicKey) {
 		t.Fatal("key still active")
 	}

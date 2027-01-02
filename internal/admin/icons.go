@@ -40,7 +40,7 @@ func sameSite(base, target *url.URL) bool {
 func (s *Site) projectIcon(c *echo.Context) error {
 	ctx, cancel := context.WithTimeout(c.Request().Context(), 5*time.Second)
 	defer cancel()
-	p, err := contracts.Lookup(ctx, s.Pool, c.Param("id"), false)
+	p, err := contracts.Lookup(ctx, s.Pool, c.Param("id"))
 	if err != nil || p.IconOrigin() == "" {
 		return echo.ErrNotFound
 	}

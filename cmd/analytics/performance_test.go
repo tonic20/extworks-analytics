@@ -244,6 +244,7 @@ func TestPerformance(t *testing.T) {
 					return
 				}
 				request.Header.Set("Content-Type", "application/json")
+				request.Header.Set("Authorization", "Bearer pk_"+batch.Project)
 				origin := "https://site.test"
 				if mixed {
 					origin = "https://store.test"

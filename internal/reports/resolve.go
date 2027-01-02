@@ -22,7 +22,7 @@ func Resolve(ctx context.Context, pool *pgxpool.Pool, id, funnel string, period 
 	if !period.All && n != 7 && n != 30 && n != 90 && (n != 1 || !period.Live) {
 		return contracts.Project{}, ErrRange
 	}
-	p, err := contracts.Lookup(ctx, pool, id, false)
+	p, err := contracts.Lookup(ctx, pool, id)
 	if err != nil {
 		return p, err
 	}
