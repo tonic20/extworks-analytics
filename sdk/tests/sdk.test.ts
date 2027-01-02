@@ -102,17 +102,16 @@ test('Initial sends and retries use the bearer header and omit project from JSON
   }
 })
 
-test('Public key rotation preserves the project ID namespace', async () => {
+test('key rotation preserves the ID and separate storage areas isolate products', async () => {
   const { options, bodies } = setup()
-  for (const [projectId, key] of [
-    ['one', 'pk_old'],
-    ['one', 'pk_new'],
-    ['two', 'pk_other'],
-  ]) {
+  for (const [identityStorage, key] of [
+    [options.local, 'pk_old'],
+    [options.local, 'pk_new'],
+    [memoryStorage(), 'pk_other'],
+  ] as const) {
     const client = createAnalytics(key, 'web', {
       ...options,
-      projectId,
-      identityStorage: options.local,
+      identityStorage,
       local: memoryStorage(),
     })
     await client.begin().track('save')
@@ -145,10 +144,10 @@ test('upgrade replays only the matching legacy queue without any credentials in 
   assert.throws(() => createAnalytics('sk_secret', 'extension', options), /public write key/)
 })
 
-test('Web identity persists per project across page reloads, resets and stays out of event-only mode', async () => {
+test('Web identity persists across page reloads, resets and stays out of event-only mode', async () => {
   const { options, bodies, values } = setup()
-  const fresh = (project = 'alpha', channel: 'web' | 'event' = 'web') =>
-    createAnalytics(project, channel, {
+  const fresh = (channel: 'web' | 'event' = 'web') =>
+    createAnalytics('alpha', channel, {
       ...options,
       local: memoryStorage(),
       identityStorage: options.local,
@@ -156,24 +155,19 @@ test('Web identity persists per project across page reloads, resets and stays ou
   const a = fresh()
   await a.begin().track('open')
   await fresh().begin().track('open')
-  await fresh('beta').begin().track('save')
-  await fresh('alpha', 'event').begin().track('save')
-  const [one, two, other, anon] = bodies.map((body) => JSON.parse(body))
+  await fresh('event').begin().track('save')
+  const [one, two, anon] = bodies.map((body) => JSON.parse(body))
   assert.ok(one.installation_id)
   assert.equal(one.installation_id, two.installation_id)
   assert.notEqual(one.events[0].flow_id, two.events[0].flow_id)
-  assert.notEqual(other.installation_id, one.installation_id)
   assert.equal(anon.installation_id, undefined)
   assert.equal(anon.events[0].flow_id, undefined)
-  assert.deepEqual(Object.keys(values).sort(), [
-    'analytics.installation.alpha',
-    'analytics.installation.beta',
-  ])
+  assert.deepEqual(Object.keys(values), ['extworks.installation'])
   await a.withdraw()
   await fresh().begin().track('save')
-  assert.notEqual(JSON.parse(bodies[4]).installation_id, one.installation_id)
+  assert.notEqual(JSON.parse(bodies[3]).installation_id, one.installation_id)
   await createAnalytics('alpha', 'web', options).begin().track('open')
-  assert.equal(JSON.parse(bodies[5]).installation_id, undefined)
+  assert.equal(JSON.parse(bodies[4]).installation_id, undefined)
 })
 test('Lost acknowledgements survive worker restart and expire after one day', async () => {
   const { flags, bodies, options } = setup()

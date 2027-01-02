@@ -354,7 +354,7 @@ try {
   const config = JSON.parse(await page.locator('details pre').textContent())
   assert.equal(config.key, original)
   assert.ok(!('project' in config))
-  assert.equal(config.projectId, 'test-service')
+  assert.ok(!('projectId' in config))
   assert.deepEqual(config.origins, ['https://service.test'])
   assert.equal(config.webRetention, false)
   assert.ok(!('allTime' in config))

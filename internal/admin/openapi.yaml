@@ -43,7 +43,7 @@ paths:
       description: |
         Send one `Authorization: Bearer <key>` header. The key identifies the project.
         Omit both `key` and `project` from the JSON body. In the browser SDK, set `key`
-        to the public write key. The optional `projectId` names local storage only.
+        to the public write key. The SDK needs no separate project identifier.
         Existing clients without an Authorization
         header can still send a public write key in `project`. Never send both.
 

@@ -33,6 +33,12 @@ Use up to 128 events per project. Names use lowercase letters, digits and unders
 
 The SDK checks names and properties before queuing. The collector independently validates the [wire contract](backend.md#wire-contract) with the current settings. Register new event names before shipping the client. Reports use the current funnel. Changing the first step excludes older flows that lack that event. Use a separate project to preserve historical reports when changing the start or goal definition.
 
+## Retention when upgrading
+
+The SDK stores one installation UUID per product storage area under `extworks.installation`. On the first permitted linked event, it migrates the existing UUID from `analytics.installation.*` and verifies the write before removing the old entry. Reports keep the same installation history without a database change.
+
+For multiple products on one origin, isolate their storage before upgrading. The SDK will not choose between conflicting previous IDs. See [retention and migration](../sdk/README.md#retention-and-migration) for adapter requirements.
+
 ## Access and keys
 
 All producers send JSON to `POST /v1/events` with `Authorization: Bearer <key>`. The key selects the project. Omit `project` from the request body. Forward the Authorization header through any proxy and keep it out of logs.
@@ -41,8 +47,8 @@ Public write keys (`pk_…`) can be embedded in client code. They cannot read re
 
 For trusted producers, issue a server key (`sk_…`) and omit the Origin header. Only the digest is stored. Copy the secret once and keep it outside browser code, logs and Git. Mark events that require backend confirmation as `serverOnly`.
 
-When upgrading, run the database migrations and coordinate the collector and producer updates. For SDK 0.7.0, rename the `createWebAnalytics` option `project` to `key` and keep its existing value. The separate `projectId` option scopes local identity storage. Never substitute a project ID for the public key. Previously imported keys may lack a `pk_` prefix. Update custom transports to forward the SDK headers. For direct HTTP clients, move public keys into the bearer header, switch backend requests to the shared URL and remove `project` from every batch. Existing browser clients may still send the public key in `project` without an Authorization header. An invalid header never falls back to the body. Server keys require the header.
+When upgrading, run the database migrations and coordinate the collector and producer updates. With SDK 0.8.0, remove `projectId` and use `key` for the public write key. Never substitute a project ID for the public key. Previously imported keys may lack a `pk_` prefix. Update custom transports to forward the SDK headers. For direct HTTP clients, move public keys into the bearer header, switch backend requests to the shared URL and remove `project` from every batch. Existing browser clients may still send the public key in `project` without an Authorization header. An invalid header never falls back to the body. Server keys require the header.
 
-Rotation or revocation invalidates the previous key immediately. Update the caller with the new key and keep `projectId` stable for retention. Pausing a project stops collection and keeps reports available. Concurrent edits use a revision check. Reload before retrying a stale edit.
+Rotation or revocation invalidates the previous key immediately. Update the caller with the new key. The installation UUID survives rotation. Pausing a project stops collection and keeps reports available. Concurrent edits use a revision check. Reload before retrying a stale edit.
 
 The owner session protects `GET /admin/api/projects`, `POST /admin/api/projects` and `POST /admin/api/projects/{id}/keys/{action}`. Use JSON with the current revision for edits and key changes. Supported actions are `rotate-public`, `revoke-public`, `rotate-server` and `revoke-server`.

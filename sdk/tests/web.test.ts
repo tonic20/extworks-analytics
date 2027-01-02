@@ -1,10 +1,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { createWebAnalytics, type WebOptions } from '../src/index.ts'
+import { createWebAnalytics, memoryStorage, type WebOptions } from '../src/index.ts'
 
 const config = {
   key: 'public-key',
-  projectId: 'store',
   events: ['started'],
   endpoint: 'https://collector.example/v1/events',
   origins: ['https://store.example'],
@@ -17,7 +16,7 @@ test('web analytics can be created during server rendering', async () => {
   client.dispose()
 })
 
-test('key selects the bearer credential and projectId only scopes local storage', async (t) => {
+test('the public key authenticates requests and never names the stored installation', async (t) => {
   const { options, stored } = fixture(t)
   const requests: Request[] = []
   const client = createWebAnalytics({
@@ -37,7 +36,7 @@ test('key selects the bearer credential and projectId only scopes local storage'
     'events',
     'installation_id',
   ])
-  assert.deepEqual([...stored.keys()], ['analytics.installation.store'])
+  assert.deepEqual([...stored.keys()], ['extworks.installation'])
 })
 
 test('missing, malformed and server credentials fail before accessing browser storage', async (t) => {
@@ -84,7 +83,7 @@ test('best-effort drops failures and never queues events behind a slow request',
     sent.map((batch) => batch.events.map((event) => event.seq)),
     [[1], [2], [3], [4]],
   )
-  assert.deepEqual([...stored.keys()], ['analytics.installation.store'])
+  assert.deepEqual([...stored.keys()], ['extworks.installation'])
   client.dispose()
 })
 
@@ -139,8 +138,8 @@ test('origin, privacy signals and optional consent guard storage and delivery', 
   const flow = client.begin()
   await flow.track('started')
   assert.equal(sent[0].browser, 'edge')
-  assert.deepEqual([...stored.keys()], ['analytics.installation.store'])
-  assert.equal(sent[0].installation_id, stored.get('analytics.installation.store'))
+  assert.deepEqual([...stored.keys()], ['extworks.installation'])
+  assert.equal(sent[0].installation_id, stored.get('extworks.installation'))
   navigator.globalPrivacyControl = true
   await flow.track('started')
   navigator.globalPrivacyControl = false
@@ -151,6 +150,24 @@ test('origin, privacy signals and optional consent guard storage and delivery', 
   client.dispose()
 })
 
+test('anonymous clients never migrate and isolated storage keeps two products separate', async (t) => {
+  const { options, sent, localStorage } = fixture(t)
+  const old = 'analytics.installation.sample-store'
+  const id = crypto.randomUUID()
+  const store = memoryStorage()
+  await store.set({ [old]: id })
+  const client = (identityStorage: WebOptions['identityStorage'], webRetention = true) =>
+    createWebAnalytics({ ...options, identityStorage, webRetention })
+  await client(store, false).begin().track('started')
+  assert.equal(sent[0].installation_id, undefined)
+  assert.equal((await store.get(old))[old], id)
+  await client(store).begin().track('started')
+  await client(memoryStorage()).begin().track('started')
+  assert.equal(sent[1].installation_id, id)
+  assert.notEqual(sent[2].installation_id, id)
+  assert.equal(localStorage.getItem.mock.callCount(), 0)
+})
+
 test('online retries use memory and dispose detaches the listener without erasing identity', async (t) => {
   const { window, stored, options } = fixture(t)
   let now = Date.now()
@@ -158,7 +175,7 @@ test('online retries use memory and dispose detaches the listener without erasin
   const client = createWebAnalytics({ ...options, clock: () => now, transport })
   await client.begin().track('started')
   assert.equal(transport.mock.callCount(), 1)
-  assert.deepEqual([...stored.keys()], ['analytics.installation.store'])
+  assert.deepEqual([...stored.keys()], ['extworks.installation'])
   now += 6000
   window.dispatchEvent(new Event('online'))
   await new Promise((resolve) => setImmediate(resolve))

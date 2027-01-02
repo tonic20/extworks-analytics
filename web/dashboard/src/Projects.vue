@@ -161,10 +161,10 @@ async function copy(value: string) {
   }
 }
 const snippet = computed(() => {
-  const { publicKey, id, events, channels, origins, webRetention } = form.value
+  const { publicKey, events, channels, origins, webRetention } = form.value
   const web = channels.includes('web') ? { origins, webRetention } : {}
   const client = Object.fromEntries(Object.entries(events).filter(([, rule]) => !rule.serverOnly))
-  return JSON.stringify({ key: publicKey, projectId: id, ...web, events: client }, null, 2)
+  return JSON.stringify({ key: publicKey, ...web, events: client }, null, 2)
 })
 function selectProject(p: Project) {
   router.replace({ path: '/projects', query: { project: p.id } })

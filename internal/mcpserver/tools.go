@@ -362,7 +362,7 @@ func getProject(ctx context.Context, c *call, in projectInput) (any, error) {
 	}
 	events := maps.Clone(p.Events)
 	maps.DeleteFunc(events, func(_ string, v contracts.Property) bool { return v.ServerOnly })
-	config := object{"key": p.PublicKey, "projectId": p.ID, "events": events}
+	config := object{"key": p.PublicKey, "events": events}
 	if p.Has("web") {
 		config["origins"] = p.Origins
 		config["webRetention"] = p.WebRetention

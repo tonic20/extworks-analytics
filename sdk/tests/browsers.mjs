@@ -61,9 +61,15 @@ for (const [engine, name] of [
           key: 'pk_sample-store',
           webRetention: true,
         }
+        const old = 'analytics.installation.sample-store'
+        const existing = crypto.randomUUID()
+        localStorage.setItem(old, existing)
         const store = createWebAnalytics(web)
         const first = store.begin()
         await first.track('checkout_started')
+        if (localStorage.getItem('extworks.installation') !== existing || localStorage.getItem(old)) {
+          throw Error('A returning visitor lost their installation')
+        }
         await first.track('order_reviewed')
         await first.track('order_placed')
         store.dispose()

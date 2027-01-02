@@ -82,7 +82,7 @@ var examples = map[string]example{
 		object{
 			"collectorUrl": "https://api.example.org/v1/events", "enabled": true, "revision": 3,
 			"config": object{
-				"projectId": "sample-board", "key": "pk_example", "origins": []string{"https://app.example.org"},
+				"key": "pk_example", "origins": []string{"https://app.example.org"},
 				"webRetention": false, "events": object{"started": object{}, "completed": object{}},
 			},
 		},

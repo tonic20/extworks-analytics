@@ -14,7 +14,6 @@ type Channel = 'web' | 'extension' | 'event'
 export type Options = {
   local: LocalStorageArea
   events: Record<string, Rule>
-  projectId?: string
   identityStorage?: LocalStorageArea
   consent: () => boolean | Promise<boolean>
   privateWindow: () => boolean
@@ -48,7 +47,7 @@ const ttl = 86400000
 export function createAnalytics(key: string, channel: Channel, options: Options) {
   validatePublicKey(key)
   const { local } = options
-  const identity = installationIdentity(options.projectId ?? key, options.identityStorage ?? local)
+  const identity = installationIdentity(key, options.identityStorage ?? local)
   const linked = channel === 'extension' || (channel === 'web' && !!options.identityStorage)
   const queueKey = 'analytics.queue.' + key + '.' + channel
   const now = options.clock ?? Date.now

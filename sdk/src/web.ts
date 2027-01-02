@@ -4,6 +4,9 @@ import type { LocalStorageArea } from './installation.ts'
 // Keep access lazy so denied clients do not even read the browser's storage object.
 export function webStorage(): LocalStorageArea {
   return {
+    async getKeys() {
+      return Object.keys(globalThis.localStorage)
+    },
     async get(key) {
       return { [key]: globalThis.localStorage.getItem(key) }
     },
@@ -20,6 +23,9 @@ export function webStorage(): LocalStorageArea {
 export function memoryStorage(): LocalStorageArea {
   const values: Record<string, string> = {}
   return {
+    async getKeys() {
+      return Object.keys(values)
+    },
     async get(key) {
       return { [key]: values[key] }
     },
@@ -32,7 +38,10 @@ export function memoryStorage(): LocalStorageArea {
   }
 }
 
-export type WebOptions = Pick<Options, 'endpoint' | 'projectId' | 'clock' | 'transport' | 'delivery'> & {
+export type WebOptions = Pick<
+  Options,
+  'endpoint' | 'identityStorage' | 'clock' | 'transport' | 'delivery'
+> & {
   key: string
   origins: readonly string[]
   events: Options['events'] | readonly string[]
@@ -80,7 +89,7 @@ export function createWebAnalytics(config: WebOptions) {
         ...config,
         events,
         local: memoryStorage(),
-        identityStorage: config.webRetention ? webStorage() : undefined,
+        identityStorage: config.webRetention ? (config.identityStorage ?? webStorage()) : undefined,
         browser: browserFamily(navigator.userAgent),
         privateWindow: () => !permitted(),
         async consent() {
