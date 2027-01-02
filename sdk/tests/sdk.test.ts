@@ -123,6 +123,28 @@ test('Public key rotation preserves the project ID namespace', async () => {
   assert.notEqual(ids[0], ids[2])
 })
 
+test('upgrade replays only the matching legacy queue without any credentials in the body', async () => {
+  const { options, values, flags, bodies } = setup()
+  const queue = 'analytics.queue.alpha.extension'
+  flags.fail = true
+  await createAnalytics('alpha', 'extension', options).begin().track('save')
+  const state = JSON.parse(values[queue])
+  const [batch] = state.batches
+  assert.ok(!('project' in batch) && !('key' in batch))
+  state.batches = [
+    { ...batch, project: 'beta' },
+    { ...batch, project: 'alpha' },
+  ]
+  values[queue] = JSON.stringify(state)
+  flags.fail = false
+  flags.time += 6000
+  await createAnalytics('alpha', 'extension', options).flush()
+  assert.equal(bodies.length, 2)
+  assert.equal(bodies[1], bodies[0])
+  assert.ok(!(queue in values))
+  assert.throws(() => createAnalytics('sk_secret', 'extension', options), /public write key/)
+})
+
 test('Web identity persists per project across page reloads, resets and stays out of event-only mode', async () => {
   const { options, bodies, values } = setup()
   const fresh = (project = 'alpha', channel: 'web' | 'event' = 'web') =>
@@ -206,7 +228,9 @@ test('Keep the original event until the receiver confirms its batch', async () =
   const requests: string[] = []
   options.transport = async (_, init) => {
     requests.push(String(init?.body))
-    return requests.length === 1 ? Response.json({}) : Response.json({ inserted: 0, duplicates: 1 })
+    return requests.length === 1
+      ? Response.json({ inserted: -1, duplicates: 2 })
+      : Response.json({ inserted: 0, duplicates: 1 })
   }
   const client = tracker(options)
   client.start('simple')

@@ -1,4 +1,4 @@
-import { createAnalytics, type Options } from './client.ts'
+import { createAnalytics, validatePublicKey, type Options } from './client.ts'
 import type { LocalStorageArea } from './installation.ts'
 
 // Keep access lazy so denied clients do not even read the browser's storage object.
@@ -33,7 +33,7 @@ export function memoryStorage(): LocalStorageArea {
 }
 
 export type WebOptions = Pick<Options, 'endpoint' | 'projectId' | 'clock' | 'transport' | 'delivery'> & {
-  project: string
+  key: string
   origins: readonly string[]
   events: Options['events'] | readonly string[]
   webRetention?: boolean
@@ -49,6 +49,7 @@ function browserFamily(ua: string): Options['browser'] {
 }
 
 export function createWebAnalytics(config: WebOptions) {
+  validatePublicKey(config.key)
   const events = Array.isArray(config.events)
     ? Object.fromEntries(config.events.map((name) => [name, {}]))
     : config.events
@@ -75,7 +76,7 @@ export function createWebAnalytics(config: WebOptions) {
   function begin() {
     if (!permitted()) return { track: async () => {} }
     if (!client) {
-      client = createAnalytics(config.project, 'web', {
+      client = createAnalytics(config.key, 'web', {
         ...config,
         events,
         local: memoryStorage(),

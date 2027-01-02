@@ -79,7 +79,13 @@ var examples = map[string]example{
 	},
 	"get_sdk_config": {
 		projectInput{ID: "sample-board"},
-		object{"collectorUrl": "https://api.example.org/v1/events", "config": object{"projectId": "sample-board", "project": "pk_example"}},
+		object{
+			"collectorUrl": "https://api.example.org/v1/events", "enabled": true, "revision": 3,
+			"config": object{
+				"projectId": "sample-board", "key": "pk_example", "origins": []string{"https://app.example.org"},
+				"webRetention": false, "events": object{"started": object{}, "completed": object{}},
+			},
+		},
 	},
 	"get_report": {
 		reportInput{Selection: Selection{ProjectID: "sample-board", Days: 7}, Kind: "overview"},

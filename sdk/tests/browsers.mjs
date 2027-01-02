@@ -58,7 +58,7 @@ for (const [engine, name] of [
           endpoint,
           transport: options.transport,
           events: ['checkout_started', 'order_reviewed', 'order_placed'],
-          project: 'pk_sample-store',
+          key: 'pk_sample-store',
           webRetention: true,
         }
         const store = createWebAnalytics(web)
@@ -71,7 +71,7 @@ for (const [engine, name] of [
         await returning.begin().track('checkout_started')
         returning.dispose()
         const anonymous = createWebAnalytics({
-          project: 'pk_sample-board',
+          key: 'pk_sample-board',
           events: options.events,
           origins: web.origins,
           endpoint,

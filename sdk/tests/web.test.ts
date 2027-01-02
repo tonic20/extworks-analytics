@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { createWebAnalytics, type WebOptions } from '../src/index.ts'
 
 const config = {
-  project: 'public-key',
+  key: 'public-key',
   projectId: 'store',
   events: ['started'],
   endpoint: 'https://collector.example/v1/events',
@@ -15,6 +15,41 @@ test('web analytics can be created during server rendering', async () => {
   const client = createWebAnalytics(config)
   await client.begin().track('started')
   client.dispose()
+})
+
+test('key selects the bearer credential and projectId only scopes local storage', async (t) => {
+  const { options, stored } = fixture(t)
+  const requests: Request[] = []
+  const client = createWebAnalytics({
+    ...options,
+    async transport(url, init) {
+      requests.push(new Request(url, init))
+      return Response.json({ inserted: 1, duplicates: 0 })
+    },
+  })
+  await client.begin().track('started')
+  client.dispose()
+  assert.equal(requests.length, 1)
+  assert.equal(requests[0].headers.get('Authorization'), 'Bearer public-key')
+  assert.deepEqual(Object.keys(await requests[0].json()).sort(), [
+    'browser',
+    'channel',
+    'events',
+    'installation_id',
+  ])
+  assert.deepEqual([...stored.keys()], ['analytics.installation.store'])
+})
+
+test('missing, malformed and server credentials fail before accessing browser storage', async (t) => {
+  const { options, localStorage, sent } = fixture(t)
+  for (const key of ['', 'a b', 'a,b', 'key\r\n', 'x'.repeat(101), 'sk_example']) {
+    assert.throws(() => createWebAnalytics({ ...options, key }), /public write key/)
+  }
+  const { key, ...rest } = options
+  // @ts-expect-error Old JavaScript clients must also see a clear migration error.
+  assert.throws(() => createWebAnalytics({ ...rest, project: key }), /public write key/)
+  assert.equal(localStorage.getItem.mock.callCount(), 0)
+  assert.equal(sent.length, 0)
 })
 
 test('best-effort drops failures and never queues events behind a slow request', async (t) => {

@@ -33,24 +33,24 @@ type Fact = {
   name: string
   props?: Record<string, string>
 }
-type Envelope = {
-  project: string
+type Batch = {
   channel: Channel
   browser: string
   version?: string
   installation_id?: string
   events: Fact[]
 }
-type BufferState = { batches: Envelope[]; retryAt: number; failures: number }
+type BufferState = { batches: Batch[]; retryAt: number; failures: number }
 const empty = (): BufferState => ({ batches: [], retryAt: 0, failures: 0 })
 const ttl = 86400000
 
 // One producer per local queue. A service worker alarm or an online event can wake flush.
-export function createAnalytics(project: string, channel: Channel, options: Options) {
+export function createAnalytics(key: string, channel: Channel, options: Options) {
+  validatePublicKey(key)
   const { local } = options
-  const identity = installationIdentity(options.projectId ?? project, options.identityStorage ?? local)
+  const identity = installationIdentity(options.projectId ?? key, options.identityStorage ?? local)
   const linked = channel === 'extension' || (channel === 'web' && !!options.identityStorage)
-  const key = 'analytics.queue.' + project + '.' + channel
+  const queueKey = 'analytics.queue.' + key + '.' + channel
   const now = options.clock ?? Date.now
   let work = Promise.resolve()
   const bestEffort = options.delivery === 'best-effort'
@@ -71,34 +71,33 @@ export function createAnalytics(project: string, channel: Channel, options: Opti
     epoch === generation &&
     !options.privateWindow()
   async function read() {
-    const raw = (await local.get(key))[key]
+    const raw = (await local.get(queueKey))[queueKey]
     const state: BufferState = typeof raw === 'string' ? JSON.parse(raw) : empty()
-    for (const batch of state.batches) {
+    // Older SDKs stored the public key in each queued batch. Never replay a
+    // batch from a different key or copy authentication fields to the wire.
+    state.batches = state.batches.filter((batch) => {
+      if ('project' in batch && batch.project !== key) return false
+      if ('key' in batch || batch.channel !== channel || (batch.installation_id && !linked)) return false
+      if ('project' in batch) delete batch.project
       batch.events = batch.events.filter(
-        (e) =>
-          batch.project === project &&
-          batch.channel === channel &&
-          (!batch.installation_id || linked) &&
-          approved(options.events, e.name, e.props) &&
-          Date.parse(e.occurred_at) > now() - ttl,
+        (e) => approved(options.events, e.name, e.props) && Date.parse(e.occurred_at) > now() - ttl,
       )
-    }
-    state.batches = state.batches.filter((b) => b.events.length)
+      return batch.events.length > 0
+    })
     return state.batches.length ? state : empty()
   }
   async function save(state: BufferState) {
-    if (!state.batches.length) return local.remove(key)
-    await local.set({ [key]: JSON.stringify(state) })
+    if (!state.batches.length) return local.remove(queueKey)
+    await local.set({ [queueKey]: JSON.stringify(state) })
   }
-  // Keep the durable queue compatible with earlier SDKs. Only send the key in the header.
-  async function send({ project: writeKey, ...batch }: Envelope) {
+  async function send(batch: Batch) {
     const controller = new AbortController()
     const timeout = setTimeout(() => controller.abort(), bestEffort ? 2000 : 8000)
     active.add(controller)
     try {
       const response = await (options.transport ?? fetch)(options.endpoint, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + writeKey },
+        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + key },
         body: JSON.stringify(batch),
         credentials: 'omit',
         referrerPolicy: 'no-referrer',
@@ -107,7 +106,14 @@ export function createAnalytics(project: string, channel: Channel, options: Opti
       })
       if (response.ok) {
         const ack = await response.json()
-        if (ack.inserted + ack.duplicates !== batch.events.length) throw Error('Missing acknowledgement')
+        if (
+          !Number.isInteger(ack.inserted) ||
+          ack.inserted < 0 ||
+          !Number.isInteger(ack.duplicates) ||
+          ack.duplicates < 0 ||
+          ack.inserted + ack.duplicates !== batch.events.length
+        )
+          throw Error('Invalid acknowledgement')
       } else if (![400, 409, 413, 415].includes(response.status)) throw Error('Delivery unavailable')
     } finally {
       clearTimeout(timeout)
@@ -163,7 +169,7 @@ export function createAnalytics(project: string, channel: Channel, options: Opti
           batch.installation_id !== installation_id ||
           batch.browser !== options.browser
         ) {
-          batch = { project, channel, version, browser: options.browser, installation_id, events: [] }
+          batch = { channel, version, browser: options.browser, installation_id, events: [] }
           state.batches.push(batch)
         }
         const fact: Fact = {
@@ -206,7 +212,7 @@ export function createAnalytics(project: string, channel: Channel, options: Opti
       blocked = true
       for (const controller of active) controller.abort()
       const task = work.then(async () => {
-        await local.remove(key)
+        await local.remove(queueKey)
         if (linked) await identity.reset()
       })
       work = task.catch(() => {})
@@ -219,5 +225,17 @@ export function createAnalytics(project: string, channel: Channel, options: Opti
       await purge
       if (generation === epoch) blocked = false
     },
+  }
+}
+
+// Imported public keys can predate the pk_ prefix.
+export function validatePublicKey(key: string) {
+  if (
+    typeof key !== 'string' ||
+    !/^[!-~]{1,100}$/.test(key) ||
+    key.includes(',') ||
+    key.startsWith('sk_')
+  ) {
+    throw new TypeError('Expected a public write key')
   }
 }

@@ -318,7 +318,8 @@ func TestChanges(t *testing.T) {
 		}
 	}
 	cfg := data(s.call("get_sdk_config", object{"projectId": p.ID}, ""))
-	if !strings.HasPrefix(cfg["config"].(object)["project"].(string), "pk_") {
+	config := cfg["config"].(object)
+	if _, legacy := config["project"]; legacy || config["projectId"] != p.ID || !strings.HasPrefix(config["key"].(string), "pk_") {
 		t.Fatal("public config")
 	}
 	proposal = data(s.call("preview_project", object{"operation": "update", "projectId": p.ID, "expectedRevision": 1, "set": object{"enabled": true, "featureEvents": []string{}}}, ""))

@@ -164,7 +164,7 @@ const snippet = computed(() => {
   const { publicKey, id, events, channels, origins, webRetention } = form.value
   const web = channels.includes('web') ? { origins, webRetention } : {}
   const client = Object.fromEntries(Object.entries(events).filter(([, rule]) => !rule.serverOnly))
-  return JSON.stringify({ project: publicKey, projectId: id, ...web, events: client }, null, 2)
+  return JSON.stringify({ key: publicKey, projectId: id, ...web, events: client }, null, 2)
 })
 function selectProject(p: Project) {
   router.replace({ path: '/projects', query: { project: p.id } })
@@ -471,7 +471,7 @@ function dashboard() {
             <h2 class="row"><KeyRound :size="18" />Project keys</h2>
             <h3>Public write key</h3>
             <small
-              >Use this key as the SDK project argument. The SDK sends it as a Bearer token to
+              >Set <code>key</code> in the browser SDK. It sends this public key as a Bearer token to
               /v1/events.</small
             >
             <code v-if="form.publicKey">{{ form.publicKey }}</code>

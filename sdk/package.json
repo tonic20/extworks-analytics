@@ -1,6 +1,6 @@
 {
   "name": "@extworks/analytics",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "description": "Configurable product events for extensions and websites",
   "private": true,
   "license": "MIT",

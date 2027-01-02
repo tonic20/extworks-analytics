@@ -42,7 +42,9 @@ paths:
       summary: Send events from a website, extension or backend
       description: |
         Send one `Authorization: Bearer <key>` header. The key identifies the project.
-        Omit `project` from the JSON body. Existing clients without an Authorization
+        Omit both `key` and `project` from the JSON body. In the browser SDK, set `key`
+        to the public write key. The optional `projectId` names local storage only.
+        Existing clients without an Authorization
         header can still send a public write key in `project`. Never send both.
 
         - Public key (`pk_…`): web requests require an allowed Origin. Any supplied Origin
@@ -441,7 +443,7 @@ components:
     writeKey:
       type: http
       scheme: bearer
-      description: Public write key (pk_…) or secret server key (sk_…). Keep server keys on the backend.
+      description: Public write key (normally pk_…) or secret server key (sk_…). Imported public keys may lack a prefix. Keep server keys on the backend.
   parameters:
     ProjectId:
       name: id
@@ -466,7 +468,7 @@ components:
               duplicates: { type: integer, minimum: 0 }
           example: { inserted: 1, duplicates: 0 }
     InvalidBatch:
-      description: Invalid project field (empty response), malformed JSON or event contract violation.
+      description: Malformed JSON, unknown field, mixed header and body credentials or invalid batch.
       content:
         application/json:
           schema:

@@ -105,7 +105,7 @@ Use [MCP tools](https://modelcontextprotocol.io/specification/2026-07-28/server/
 |---|---|---|
 | `list_projects` | `projects:read` | Optional `enabled`, `limit`, `cursor`. Return IDs, names, collection status, channels, revision, funnel IDs and available reports. Include paused projects by default. |
 | `get_project` | `projects:read` | `projectId` → full editable `settings`, `revision`, `hasPublicKey`, `hasServerKey` and supported filters. |
-| `get_sdk_config` | `projects:read`, `sdk:read` | `projectId` → collector URL, revision, enabled flag and public SDK JSON. Match the [dashboard snippet](../web/dashboard/src/Projects.vue), excluding server-only rules. Report a revoked public key explicitly. |
+| `get_sdk_config` | `projects:read`, `sdk:read` | `projectId` → collector URL, revision, enabled flag and public SDK JSON. For websites, pass `{ ...config, endpoint: collectorUrl }` to `createWebAnalytics`. `config.key` is the public write key and `config.projectId` scopes local storage. Match the [dashboard snippet](../web/dashboard/src/Projects.vue), excluding server-only rules. Report a revoked public key explicitly. |
 | `get_report` | `reports:read` | Period, filters and report kind → selected metrics or daily CSV. |
 | `list_journeys` | `journeys:read` | Period, filters and optional focus flow → timelines, matching total and related attempts. |
 | `query_data` | `data:read` | One dataset and time range → rows or grouped counts. Raw installation IDs require an additional `identifiers:read` grant and explicit opt-in. |

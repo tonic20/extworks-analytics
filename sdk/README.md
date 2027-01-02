@@ -3,7 +3,7 @@
 A dependency-free ESM client for websites and extension background contexts. This repository mirrors SDK releases with their TypeScript sources, tests, compiled JavaScript and type declarations. Install a tagged release directly from GitHub.
 
 ```sh
-npm install @extworks/analytics@https://codeload.github.com/tonic20/extworks-analytics-sdk/tar.gz/refs/tags/v0.6.0
+npm install @extworks/analytics@https://codeload.github.com/tonic20/extworks-analytics-sdk/tar.gz/refs/tags/v0.7.0
 ```
 
 Commit your package lock and bundle the SDK with the application. The installed client needs no GitHub credentials or runtime access to GitHub. The npm package is marked private to prevent accidental publication to the npm registry.
@@ -12,17 +12,24 @@ For local development, use Node.js 24 and run `npm ci`, `npm test` and `npm run 
 
 Use **Manage projects** in the dashboard to create a project, register allowed origins and events, and copy the SDK configuration. Keep server secrets out of the browser.
 
-Version 0.6.0 requires a collector that accepts bearer keys on `POST /v1/events`. Keep the public write key (`pk_…`) in the SDK's `project` setting. The SDK sends it in `Authorization: Bearer <key>` and omits `project` from the JSON body, including retries of previously queued events. Custom transports must forward the supplied headers. For backend integrations, use the same path directly with a server key (`sk_…`) and no Origin header.
+## Upgrade to 0.7.0
+
+Rename the `createWebAnalytics` option `project` to `key`. Keep its existing public write key, including any imported key without a `pk_` prefix. Leave `projectId` unchanged. The low-level function still takes the public key first. Missing, malformed and server keys throw a `TypeError` during initialization.
+
+The SDK sends `POST /v1/events` with `Authorization: Bearer <key>`. The JSON body omits `key`, `project` and `projectId`, including retries of older queued events. Custom transports must forward the supplied headers. For backend integrations, call the same path directly with a server key (`sk_…`) and no Origin header.
 
 ## Websites
 
-Use the dashboard JSON as `config` and provide your collector URL. The optional `consent` callback can add a product-specific permission check. The SDK always checks the exact origin, Do Not Track and Global Privacy Control.
+Use the dashboard JSON and add your collector URL as `endpoint`. With MCP, pass `{ ...config, endpoint: collectorUrl }` from `get_sdk_config`. The optional `consent` callback can add a product-specific permission check. The SDK always checks the exact origin, Do Not Track and Global Privacy Control.
 
 ```ts
 import { createWebAnalytics } from '@extworks/analytics'
 
 const analytics = createWebAnalytics({
-  ...config,
+  key: 'pk_example',
+  projectId: 'sample-board',
+  origins: ['https://app.example.org'],
+  events: ['started', 'completed'],
   endpoint: 'https://collector.example.org/v1/events',
 })
 const attempt = analytics.begin()
@@ -38,4 +45,4 @@ By default, web attempts are anonymous. Enable `webRetention` in the dashboard a
 
 ## Extensions and custom clients
 
-Use `createAnalytics(project, channel, options)` for background contexts or custom storage. Supply your own collection policy, browser context and private-window checks. Call `flush()` when connectivity returns. Call `withdraw()` to cancel delivery and clear the local queue and identity, then `renew()` to restart with fresh state if permitted. Resetting local state leaves previously accepted events on the server. Keep one writer per durable queue.
+Use `createAnalytics(key, channel, options)` for background contexts or custom storage. Supply your own collection policy, browser context and private-window checks. Call `flush()` when connectivity returns. Call `withdraw()` to cancel delivery and clear the local queue and identity, then `renew()` to restart with fresh state if permitted. Resetting local state leaves previously accepted events on the server. Keep one writer per durable queue.

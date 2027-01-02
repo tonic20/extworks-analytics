@@ -21,8 +21,8 @@ type Batch struct {
 
 type Event struct {
 	ID         string            `json:"event_id"`
-	FlowID     string            `json:"flow_id"`
-	Seq        int32             `json:"seq"`
+	FlowID     string            `json:"flow_id,omitempty"`
+	Seq        int32             `json:"seq,omitempty"`
 	OccurredAt time.Time         `json:"occurred_at"`
 	Name       string            `json:"name"`
 	Props      map[string]string `json:"props,omitempty"`

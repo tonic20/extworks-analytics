@@ -30,6 +30,8 @@ func TestHTTPValidation(t *testing.T) {
 		{strings.Replace(string(valid), "{", `{"project":"pk_sample-board",`, 1), "application/json", 400},
 		{string(valid) + "{}", "application/json", 400},
 		{strings.Replace(string(valid), "{", "\"INVALID\":", 1), "application/json", 400},
+		{strings.Replace(string(valid), "{", `{"key":"pk_sample-board",`, 1), "application/json", 400},
+		{strings.Replace(string(valid), "{", `{"projectId":"sample-board",`, 1), "application/json", 400},
 		{strings.Replace(string(valid), "{", `{"private":"secret",`, 1), "application/json", 400},
 		{strings.Replace(string(valid), `"mode":"pro"`, `"url":"secret"`, 1), "application/json", 400},
 	} {
