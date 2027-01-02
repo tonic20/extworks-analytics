@@ -16,7 +16,7 @@ const call = (name, path, body, headers = {}) =>
         method: body ? 'POST' : 'GET',
         headers: {
           Host: name,
-          ...(path.startsWith('/admin/') ? { 'Sec-Fetch-Site': 'same-origin' } : {}),
+          ...(name === site ? { 'Sec-Fetch-Site': 'same-origin' } : {}),
           ...headers,
         },
         timeout: 10000,
@@ -37,10 +37,12 @@ const call = (name, path, body, headers = {}) =>
 const site = process.env.SITE_HOST
 const api = process.env.API_HOST
 assert.equal((await call(site, '/')).status, 200)
-assert.equal((await call(site, '/admin/api/reports/events')).status, 401)
+assert.equal((await call(site, '/v1/reports/events')).status, 401)
 assert.equal((await call(api, '/admin/login')).status, 404)
 assert.equal((await call(api, '/')).status, 404)
 assert.equal((await call(site, '/v1/events', '{}')).status, 404)
+assert.equal((await call(site, '/v1/reports/activity')).status, 401)
+assert.equal((await call(api, '/v1/reports/activity')).status, 401)
 const login = await call(
   site,
   '/admin/login',
@@ -59,7 +61,7 @@ assert.equal((await call(site, '/admin/', null, { Cookie: cookie.split(';')[0] }
 
 if (process.argv[2] === 'reports') {
   for (const project of ['sample-board', 'sample-editor']) {
-    const report = await call(site, '/admin/api/reports/overview?project=' + project, null, {
+    const report = await call(site, '/v1/reports/overview?project=' + project, null, {
       Cookie: cookie.split(';')[0],
     })
     assert.equal(report.status, 200)
@@ -109,7 +111,7 @@ for (const [id, steps] of Object.entries({
   const events = Object.fromEntries(steps.map((name) => [name, {}]))
   const result = await call(
     site,
-    '/admin/api/projects',
+    '/v1/projects',
     JSON.stringify({
       name: id,
       id,
@@ -122,14 +124,14 @@ for (const [id, steps] of Object.entries({
     headers,
   )
   assert.equal(result.status, 200)
-  const catalog = await call(site, '/admin/api/projects', null, headers)
+  const catalog = await call(site, '/v1/projects', null, headers)
   const { publicKey } = JSON.parse(catalog.text).find((p) => p.id === id)
   const client = createAnalytics(publicKey, 'extension', {
     ...options,
     events,
     endpoint: 'https://' + api + '/v1/events',
   })
-  const path = '/admin/api/reports/overview?days=7&includeToday=1&project=' + id
+  const path = '/v1/reports/overview?days=7&includeToday=1&project=' + id
   const empty = await call(site, path, null, headers)
   assert.equal(empty.status, 200)
   assert.equal(JSON.parse(empty.text).now.n, 0)

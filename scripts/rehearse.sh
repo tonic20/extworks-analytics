@@ -58,14 +58,14 @@ owner() {
   curl --noproxy '*' --cacert "$TEST_CA" --resolve "$SITE_HOST:$EDGE_PORT:127.0.0.1" \
     -sS -o /dev/null -w '%{http_code}' -b "$tmp/cookies" -H 'Sec-Fetch-Site: same-origin' "$@"
 }
-base="https://$SITE_HOST:$EDGE_PORT/admin"
+base="https://$SITE_HOST:$EDGE_PORT"
 touch "$tmp/cookies"
-[[ $(printf 'key=%s' "$OWNER_TOKEN" | owner -c "$tmp/cookies" --data-binary @- "$base/login") == 303 ]]
+[[ $(printf 'key=%s' "$OWNER_TOKEN" | owner -c "$tmp/cookies" --data-binary @- "$base/admin/login") == 303 ]]
 stack up -d --force-recreate --no-deps app
 ready
-[[ $(owner "$base/api/projects") == 200 ]]
-[[ $(owner -X POST "$base/logout") == 303 ]]
-[[ $(owner "$base/api/projects") == 401 ]]
+[[ $(owner "$base/v1/projects") == 200 ]]
+[[ $(owner -X POST "$base/admin/logout") == 303 ]]
+[[ $(owner "$base/v1/projects") == 401 ]]
 echo "Owner session survived app replacement and failed replay after logout"
 for _ in {1..30}; do
   if [[ $(sql analytics 'SELECT count(*) FROM events') == 0 ]]; then break; fi

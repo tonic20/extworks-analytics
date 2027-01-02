@@ -47,14 +47,14 @@ func measureRoutes(t *testing.T, base string, client *http.Client, session *http
 			if err != nil {
 				t.Fatal(err)
 			}
-			if strings.HasPrefix(path, "/admin") {
+			if strings.HasPrefix(path, "/admin") || strings.HasPrefix(path, "/v1/") {
 				req.AddCookie(session)
 			}
 			req.Header.Set("Sec-Fetch-Site", "same-origin")
 			return req
 		}
 	}
-	for _, path := range []string{"/healthz", "/readyz", "/", "/favicon.ico", "/admin/login", "/admin/", "/admin/api/projects"} {
+	for _, path := range []string{"/healthz", "/readyz", "/", "/favicon.ico", "/admin/login", "/admin/", "/v1/projects"} {
 		body := measure(t, client, log, path, 20, get(path), 200, "")
 		if path == "/" {
 			asset := regexp.MustCompile(`/assets/build/[^"]+\.css`).Find(body)
@@ -81,7 +81,7 @@ func measureRoutes(t *testing.T, base string, client *http.Client, session *http
 		req.Header.Set("Sec-Fetch-Site", "same-origin")
 		return req
 	}, 303, "")
-	const reports = "/admin/api/reports/"
+	const reports = "/v1/reports/"
 	for _, days := range []int{1, 30} {
 		live := get(fmt.Sprintf("%soverview?project=sample-board&includeToday=1&days=%d", reports, days))
 		measure(t, client, log, fmt.Sprintf("live %dd refresh", days), 10, func(i int) *http.Request {
@@ -147,7 +147,7 @@ func measureWrites(t *testing.T, base string, client *http.Client, session *http
 		return req
 	}
 	key := measure(t, client, log, "rotate server key", 20, func(i int) *http.Request {
-		req := post("/admin/api/projects/sample-board/keys/rotate-server", map[string]int{"revision": i + 1})
+		req := post("/v1/projects/sample-board/keys/rotate-server", map[string]int{"revision": i + 1})
 		req.AddCookie(session)
 		req.Header.Set("Sec-Fetch-Site", "same-origin")
 		return req

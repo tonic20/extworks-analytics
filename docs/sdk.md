@@ -51,4 +51,4 @@ When upgrading, run the database migrations and coordinate the collector and pro
 
 Rotation or revocation invalidates the previous key immediately. Update the caller with the new key. The installation UUID survives rotation. Pausing a project stops collection and keeps reports available. Concurrent edits use a revision check. Reload before retrying a stale edit.
 
-The owner session protects `GET /admin/api/projects`, `POST /admin/api/projects` and `POST /admin/api/projects/{id}/keys/{action}`. Use JSON with the current revision for edits and key changes. Supported actions are `rotate-public`, `revoke-public`, `rotate-server` and `revoke-server`.
+Use the owner session on the dashboard origin to list or create projects with `GET` or `POST /v1/projects`. Edit with `PATCH /v1/projects/{id}` and include the current revision. Supply the entire value of each changed top-level field. Omitted fields keep their values. Use `POST /v1/projects/{id}/keys/{action}` with the current revision to rotate or revoke a public, server or report key. For example, `rotate-report` issues a backend-only key for aggregate reports. See the [API access table](backend.md#api-reference).

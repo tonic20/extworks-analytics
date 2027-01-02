@@ -53,20 +53,26 @@ func (s Store) insertValidated(ctx context.Context, b Batch) (int, error) {
 		}
 		return strings.Compare(a.ID, b.ID)
 	})
-	var queries pgx.Batch
+	var queries, activity pgx.Batch
 	var lastFlow string
 	inserted := 0
 	for _, e := range events {
+		onInsert := func(tag pgconn.CommandTag) error {
+			if tag.RowsAffected() == 1 {
+				inserted++
+				if e.Activity != nil {
+					e.Activity.queue(&activity, b.Project, e.OccurredAt.UTC())
+				}
+			}
+			return nil
+		}
 		if b.Channel == "event" {
 			if e.Props == nil {
 				e.Props = map[string]string{}
 			}
 			args := []any{b.Project, e.ID, b.Browser, b.Version, e.OccurredAt, e.Name, e.Props}
 			queries.Queue(`INSERT INTO anonymous_events(project,event_id,browser,version,occurred_at,name,props)
- VALUES ($1,$2,$3,$4,$5,$6,$7) ON CONFLICT DO NOTHING`, args...).Exec(func(tag pgconn.CommandTag) error {
-				inserted += int(tag.RowsAffected())
-				return nil
-			})
+ VALUES ($1,$2,$3,$4,$5,$6,$7) ON CONFLICT DO NOTHING`, args...).Exec(onInsert)
 			queries.Queue(`SELECT browser=$3 AND version=$4 AND occurred_at=$5 AND name=$6 AND props=$7
  FROM anonymous_events WHERE project=$1 AND event_id=$2`, args...).QueryRow(requireMatch)
 			continue
@@ -88,15 +94,15 @@ func (s Store) insertValidated(ctx context.Context, b Batch) (int, error) {
 		args := []any{b.Project, e.ID, e.FlowID, e.Seq, e.OccurredAt, e.Name, e.Props}
 		queries.Queue(`INSERT INTO events (project,event_id,flow_id,seq,occurred_at,name,props)
  VALUES ($1,$2,$3,$4,$5,$6,$7)
- ON CONFLICT (project,event_id) DO NOTHING`, args...).Exec(func(tag pgconn.CommandTag) error {
-			inserted += int(tag.RowsAffected())
-			return nil
-		})
+ ON CONFLICT (project,event_id) DO NOTHING`, args...).Exec(onInsert)
 		queries.Queue(`SELECT flow_id=$3 AND seq=$4 AND occurred_at=$5 AND name=$6 AND props=$7
  FROM events WHERE project=$1 AND event_id=$2`, args...).QueryRow(requireMatch)
 	}
 	err := pgx.BeginFunc(ctx, s.Pool, func(tx pgx.Tx) error {
-		return tx.SendBatch(ctx, &queries).Close()
+		if err := tx.SendBatch(ctx, &queries).Close(); err != nil || activity.Len() == 0 {
+			return err
+		}
+		return tx.SendBatch(ctx, &activity).Close()
 	})
 	if err != nil {
 		var dbErr *pgconn.PgError

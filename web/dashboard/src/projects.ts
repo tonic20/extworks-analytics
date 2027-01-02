@@ -25,6 +25,7 @@ export type Project = {
   events: Record<string, Rule>
   publicKey: string
   hasSecret: boolean
+  hasReportKey?: boolean
   revision: number
   funnels?: Funnel[]
 }
@@ -57,12 +58,12 @@ export const csrf =
   globalThis.document?.querySelector<HTMLMetaElement>('meta[name="csrf-token"]')?.content ?? ''
 
 export let agentsEnabled = false
-export async function api(path = '', data?: unknown, endpoint = 'projects') {
-  const response = await fetch('/admin/api/' + endpoint + path, {
+export async function api(path = '', data?: unknown, endpoint = 'projects', method = 'POST') {
+  const response = await fetch('/v1/' + endpoint + path, {
     cache: 'no-store',
     ...(data
       ? {
-          method: 'POST',
+          method,
           headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrf },
           body: JSON.stringify(data),
         }

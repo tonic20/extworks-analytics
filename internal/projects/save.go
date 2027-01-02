@@ -44,10 +44,14 @@ func Save(ctx context.Context, db Writer, p contracts.Project, action string) (R
 		case "rotate-public":
 			val = "pk_" + rand.Text()
 		case "revoke-public":
-		case "rotate-server", "revoke-server":
+		case "rotate-server", "revoke-server", "rotate-report", "revoke-report":
 			column = "server_hash"
-			if action == "rotate-server" {
-				r.Secret = "sk_" + rand.Text() + rand.Text()
+			prefix := "sk_"
+			if action == "rotate-report" || action == "revoke-report" {
+				column, prefix = "report_hash", "rk_"
+			}
+			if action == "rotate-server" || action == "rotate-report" {
+				r.Secret = prefix + rand.Text() + rand.Text()
 				digest := sha256.Sum256([]byte(r.Secret))
 				val = digest[:]
 			}

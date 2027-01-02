@@ -64,7 +64,7 @@ func Controlled(s Store, options Options) http.Handler {
 	accept := func(c *echo.Context) error {
 		r := c.Request()
 		key, kind := writeKey(r)
-		if kind == "invalid" {
+		if kind == "invalid" || kind == "report" {
 			c.Response().Header().Set("WWW-Authenticate", "Bearer")
 			return c.NoContent(http.StatusUnauthorized)
 		}
@@ -113,7 +113,7 @@ func Controlled(s Store, options Options) http.Handler {
 				return c.NoContent(403)
 			}
 			for _, event := range b.Events {
-				if p.Events[event.Name].ServerOnly {
+				if event.Activity != nil || p.Events[event.Name].ServerOnly {
 					return c.NoContent(403)
 				}
 			}

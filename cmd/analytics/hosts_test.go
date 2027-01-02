@@ -12,16 +12,19 @@ import (
 func TestHosts(t *testing.T) {
 	handler := routes(&admin.Site{}, ingest.Handler(ingest.Store{}), nil, "site.test", "api.test")
 	for url, status := range map[string]int{
-		"site.test/": 200, "site.test/admin/": 303, "site.test/admin/api/reports/events": 401,
+		"site.test/": 200, "site.test/admin/": 303, "site.test/v1/reports/events": 401,
 		"site.test/api-docs": 200, "site.test/openapi.yaml": 200,
 		"api.test/api-docs": 404, "api.test/openapi.yaml": 404,
 		"site.test/mcp-docs": 200, "site.test/mcp.json": 200,
 		"api.test/mcp-docs": 404, "api.test/mcp.json": 404,
 		"site.test/readyz": 404, "internal:8080/v1/events": 404,
+		"site.test/v1/events": 404, "site.test/v1/projects": 401,
+		"api.test/v1/projects/sample-board/keys/rotate-server": 404,
 		"site.test/mcp": 404, "api.test/mcp": 404,
 		"site.test/.well-known/oauth-protected-resource/mcp": 404,
 		"site.test/healthz": 404, "api.test/healthz": 200, "api.test/admin/": 404,
-		"api.test/admin/api/reports/events": 404, "api.test/": 404, "unknown.test/": 404,
+		"api.test/v1/projects": 404, "api.test/v1/agents": 404, "api.test/v1/reports/journeys": 404,
+		"site.test/v1/reports/activity": 401, "api.test/v1/reports/events": 401, "api.test/": 404, "unknown.test/": 404,
 		"site.test/assets/landing.html": 404, "site.test/assets/overview.png": 404,
 	} {
 		r := httptest.NewRequest(http.MethodGet, "https://"+url, nil)

@@ -75,11 +75,12 @@ func (s *Site) Handler(secure bool) http.Handler {
 		return c.JSONBlob(http.StatusOK, doc)
 	})
 
-	admin := e.Group("/admin", middleware.CSRFWithConfig(middleware.CSRFConfig{
-		TokenLookup: "header:X-CSRF-Token,form:csrf", CookiePath: "/admin", CookieSecure: secure,
+	csrf := middleware.CSRFWithConfig(middleware.CSRFConfig{
+		TokenLookup: "header:X-CSRF-Token,form:csrf", CookiePath: "/", CookieSecure: secure,
 		CookieHTTPOnly: true, CookieSameSite: http.SameSiteStrictMode,
 		ErrorHandler: func(*echo.Context, error) error { return echo.ErrForbidden },
-	}))
+	})
+	admin := e.Group("/admin", csrf)
 	admin.Match(get, "/login", func(c *echo.Context) error { return web.Login(c.Response(), csrfToken(c)) })
 	admin.POST("/login", func(c *echo.Context) error {
 		r := c.Request()
@@ -100,8 +101,11 @@ func (s *Site) Handler(secure bool) http.Handler {
 		Store:               middleware.NewRateLimiterMemoryStoreWithConfig(middleware.RateLimiterMemoryStoreConfig{Rate: 10.0 / 60, Burst: 10}),
 	}))
 
-	private := admin.Group("", func(next echo.HandlerFunc) echo.HandlerFunc {
+	requireOwner := func(next echo.HandlerFunc) echo.HandlerFunc {
 		return func(c *echo.Context) error {
+			if len(c.Request().Header.Values("Authorization")) != 0 {
+				return echo.ErrUnauthorized
+			}
 			if signedIn(c) {
 				return next(c)
 			}
@@ -110,7 +114,8 @@ func (s *Site) Handler(secure bool) http.Handler {
 			}
 			return echo.ErrUnauthorized
 		}
-	})
+	}
+	private := admin.Group("", requireOwner)
 	private.POST("/logout", func(c *echo.Context) error {
 		if err := sessions.Destroy(c.Request().Context()); err != nil {
 			return echo.ErrServiceUnavailable
@@ -118,16 +123,18 @@ func (s *Site) Handler(secure bool) http.Handler {
 		return c.Redirect(http.StatusSeeOther, "/")
 	})
 	private.Match(get, "/", func(c *echo.Context) error { return web.Dashboard(c.Response(), csrfToken(c)) })
-	private.Match(get, "/api/projects", s.projects)
+	api := e.Group("/v1", csrf, requireOwner)
+	api.Match(get, "/projects", s.projects)
 	if s.Agents != nil {
-		private.Match(get, "/api/agents", s.agents)
-		private.POST("/api/agents", s.agents)
-		private.POST("/api/agents/:id/:action", s.agents)
+		api.Match(get, "/agents", s.agents)
+		api.POST("/agents", s.agents)
+		api.POST("/agents/:id/:action", s.agents)
 	}
-	private.Match(get, "/api/projects/:id/icon", s.projectIcon)
-	private.POST("/api/projects", s.projects)
-	private.POST("/api/projects/:id/keys/:action", s.projects)
-	private.Match(get, "/api/reports/:report", s.report)
+	api.Match(get, "/projects/:id/icon", s.projectIcon)
+	api.POST("/projects", s.projects)
+	api.PATCH("/projects/:id", s.projects)
+	api.POST("/projects/:id/keys/:action", s.projects)
+	api.Match(get, "/reports/:report", s.report)
 
 	handler := sessions.LoadAndSave(e)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

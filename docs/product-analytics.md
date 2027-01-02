@@ -55,9 +55,11 @@ To customize the card, open **Manage projects**, select the project and enable *
 
 ## Identity and activity
 
-A random UUID identifies a browser profile or extension installation within one project. It is pseudonymous. Clearing storage or resetting the ID starts a new history. Different devices remain separate. Do not send names, account identifiers, URLs, text, files or other user content.
+A random UUID identifies a browser profile or extension installation within one project. It is pseudonymous. Clearing storage or resetting the ID starts a new history. Different devices remain separate. Do not send names, internal account identifiers, URLs, text, files or other user content.
 
-DAU, WAU and MAU count distinct IDs that reached a goal over 1, 7 and 30 UTC days ending on the last selected date, including activity so far on a partial day. Changing the chart range changes the number of plotted dates. Frequency shows the distribution of successful days over the last 30 days. Unlinked attempts contribute to ordinary reports only. Event-only clients supply neither flows nor persistent IDs.
+The separate [account activity report](backend.md#account-activity-and-mcp-calls) counts members across devices and MCP using a dedicated random UUID supplied by a trusted backend. It retains daily membership for 90 UTC days. Public clients cannot send these markers.
+
+On the Retention page, DAU, WAU and MAU count distinct browser or installation IDs that reached a goal over 1, 7 and 30 UTC days ending on the last selected date, including activity so far on a partial day. Changing the chart range changes the number of plotted dates. Frequency shows the distribution of successful days over the last 30 days. Unlinked attempts contribute to ordinary reports only. Event-only clients supply neither flows nor installation IDs.
 
 Cohorts use the first observed goal, grouped into seven-day rows. D1, D3, D7, D14 and D30 measure another goal exactly that many UTC dates later. The denominator includes only IDs whose return day has ended in UTC. Cohort filters select the first goal and a later release can still count as a return. Active counts filter each successful day. A profile can have many attempts on a day and count once.
 

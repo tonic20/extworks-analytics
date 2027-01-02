@@ -10,6 +10,8 @@ The probe checks the HTTP redirect, certificate chain, host-only owner cookie an
 
 The [Compose stack](../ops/production/compose.yaml) runs PostgreSQL 19, a one-shot migration service, the application and Caddy. Use a dedicated host with Docker Compose. Point two distinct DNS names at the server. Only the proxy publishes ports.
 
+When enabling [account activity](backend.md#account-activity-and-mcp-calls), update the edge configuration as well as the application and migrations. An unauthenticated GET to `/v1/reports/activity` should return 401 on both hosts. Verify that the collector returns 404 for `/v1/projects` and `/v1/reports/journeys`.
+
 Build the application from a clean Git checkout. Run these commands from the repository root.
 
 ```sh

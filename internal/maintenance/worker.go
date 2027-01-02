@@ -54,6 +54,14 @@ func (w *Worker) Run(ctx context.Context, now time.Time) error {
 	}
 	end := now.UTC().Truncate(reports.Day)
 	from := end.AddDate(0, 0, -90)
+	for _, query := range []string{
+		"DELETE FROM account_activity WHERE day < $1",
+		"DELETE FROM daily_tool_calls WHERE day < $1",
+	} {
+		if _, err := w.Pool.Exec(ctx, query, from.AddDate(0, 0, 1)); err != nil {
+			return err
+		}
+	}
 	cutoff := end.AddDate(0, 0, -119)
 	projects, err := contracts.List(ctx, w.Pool)
 	if err != nil {

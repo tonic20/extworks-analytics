@@ -14,7 +14,7 @@ import (
 	"golang.org/x/sync/singleflight"
 )
 
-// Reader retains just one immutable aggregate for the owner. Never cache journey
+// Reader shares one immutable aggregate between authorized clients. Never cache journey
 // rows, installation IDs or the live anonymous event breakdown.
 type Reader struct {
 	latest  atomic.Pointer[snapshot]

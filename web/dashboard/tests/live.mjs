@@ -13,7 +13,7 @@ try {
   const mcpLink = page.getByRole('navigation').getByRole('link', { name: 'MCP docs' })
   const privateRequests = []
   page.on('request', (r) => {
-    if (r.url().includes('/admin/api/')) privateRequests.push(r.url())
+    if (r.url().includes('/v1/')) privateRequests.push(r.url())
   })
   for (const width of [375, 1440]) {
     await page.setViewportSize({ width, height: 900 })
@@ -58,7 +58,7 @@ try {
   await page.getByRole('link', { name: 'Extworks home' }).click()
   assert.equal(privateRequests.length, 0)
   await page.getByRole('link', { name: 'Log in' }).click()
-  await page.route('**/admin/api/projects/*/icon?*', (route) =>
+  await page.route('**/v1/projects/*/icon?*', (route) =>
     route.request().url().includes('/sample-board/')
       ? route.fulfill({
           contentType: 'image/svg+xml',
@@ -81,7 +81,7 @@ try {
     .getByText('Start an extension attempt', { exact: true })
     .first()
     .waitFor({ state: 'attached' })
-  await docs.getByText('/admin/api/projects', { exact: true }).first().waitFor()
+  await docs.getByText('/v1/projects', { exact: true }).first().waitFor()
   assert.equal(await docs.getByRole('button', { name: 'Try it out' }).count(), 0)
   assert.equal(await docs.locator('.errors-wrapper').count(), 0)
   const spec = docs.waitForEvent('download')
@@ -241,7 +241,7 @@ try {
   const manual = page.getByLabel('Choose events manually')
   const saveSettings = async () => {
     const refreshed = page.waitForResponse(
-      (r) => r.url().endsWith('/api/projects') && r.request().method() === 'GET',
+      (r) => r.url().endsWith('/v1/projects') && r.request().method() === 'GET',
     )
     await click('Save settings')
     await refreshed
@@ -481,7 +481,7 @@ try {
   await click('Log out')
   await page.getByRole('link', { name: 'Log in' }).waitFor()
   assert.equal((await page.request.get(process.argv[2] + '/mcp.json')).status(), 200)
-  assert.equal((await page.request.get(process.argv[2] + '/admin/api/reports/events')).status(), 401)
+  assert.equal((await page.request.get(process.argv[2] + '/v1/reports/events')).status(), 401)
   assert.deepEqual(errors, [])
 } finally {
   await browser.close()

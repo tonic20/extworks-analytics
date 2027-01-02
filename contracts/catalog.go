@@ -143,9 +143,10 @@ func (p Settings) validateLabels() error {
 
 type Project struct {
 	Settings
-	PublicKey string `json:"publicKey"`
-	HasSecret bool   `json:"hasSecret"`
-	Revision  int64  `json:"revision"`
+	PublicKey    string `json:"publicKey"`
+	HasSecret    bool   `json:"hasSecret"`
+	HasReportKey bool   `json:"hasReportKey,omitempty"`
+	Revision     int64  `json:"revision"`
 }
 
 var slug = regexp.MustCompile("^[a-z][a-z0-9-]{0,62}$")
@@ -274,11 +275,11 @@ func (p Settings) Validate() error {
 	return p.validateLabels()
 }
 
-const columns = `settings,coalesce(public_key,''),server_hash IS NOT NULL,revision`
+const columns = `settings,coalesce(public_key,''),server_hash IS NOT NULL,report_hash IS NOT NULL,revision`
 
 func read(row pgx.CollectableRow) (Project, error) {
 	var p Project
-	err := row.Scan(&p.Settings, &p.PublicKey, &p.HasSecret, &p.Revision)
+	err := row.Scan(&p.Settings, &p.PublicKey, &p.HasSecret, &p.HasReportKey, &p.Revision)
 	return p, err
 }
 

@@ -24,10 +24,11 @@ The [catalog generator](../internal/mcpserver/catalog.go) uses the Go SDK to dis
 Keep both HTTP surfaces thin. Share the application logic and PostgreSQL pool with the dashboard. This keeps report definitions, key generation, validation and concurrency checks consistent. A separate service would need another authenticated API or duplicate those rules.
 
 ```text
-SITE_HOST  /admin/* → Echo + SCS + CSRF ─────┐
+SITE_HOST  /admin/* and /v1/* → SCS + CSRF ──┐
            /mcp     → bearer + MCP Go SDK ───┴→ project service + report reader → PostgreSQL
                                        └────→ authorized dataset queries ─────→ PostgreSQL
-API_HOST   /v1/*    → existing collector → commit → shared reader invalidation
+API_HOST   /v1/events → collector → commit → shared reader invalidation
+           /v1/reports/* → project report key → aggregate reports
 ```
 
 | Component | Recommendation and trade-off |

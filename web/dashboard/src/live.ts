@@ -70,7 +70,7 @@ export function useReport(page: Ref<string>, project: Ref<string>, span: Ref<num
       const value = route.query[key]
       if (typeof value === 'string' && value) params.set(key, value)
     }
-    return '/admin/api/reports/' + name + '?' + params
+    return '/v1/reports/' + name + '?' + params
   }
   if (live)
     watch(

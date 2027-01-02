@@ -13,6 +13,34 @@ import (
 	"github.com/tonic20/extworks-analytics/internal/testdb"
 )
 
+func TestAccountActivityExpiry(t *testing.T) {
+	ctx, pool := t.Context(), testdb.Pool(t)
+	if err := migrations.Up(ctx, pool); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().UTC()
+	for _, query := range []string{
+		`INSERT INTO account_activity SELECT 'sample-board',$1::date-n,gen_random_uuid(),'web' FROM generate_series(89,90) n`,
+		`INSERT INTO daily_tool_calls SELECT 'sample-board',$1::date-n,1,1 FROM generate_series(89,90) n`,
+	} {
+		if _, err := pool.Exec(ctx, query, now); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := (&Worker{Pool: pool}).Run(ctx, now); err != nil {
+		t.Fatal(err)
+	}
+	var count int
+	err := pool.QueryRow(ctx, `SELECT count(*) FROM account_activity JOIN daily_tool_calls USING(project,day) WHERE day=$1::date-89`, now).Scan(&count)
+	if err != nil || count != 1 {
+		t.Fatal(count, err)
+	}
+	err = pool.QueryRow(ctx, `SELECT (SELECT count(*) FROM account_activity)+(SELECT count(*) FROM daily_tool_calls)`).Scan(&count)
+	if err != nil || count != 2 {
+		t.Fatal(count, err)
+	}
+}
+
 func TestAllTimeGoalAfterCleanup(t *testing.T) {
 	ctx, pool := t.Context(), testdb.Pool(t)
 	if err := migrations.Up(ctx, pool); err != nil {

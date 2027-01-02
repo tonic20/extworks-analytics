@@ -119,10 +119,11 @@ async function save() {
       webRetention: p.channels.includes('web') && p.webRetention,
       origins: split(origins.value),
       steps: stepsList.value,
-      featureEvents: p.featureEvents?.filter((key) => Object.hasOwn(events, key)),
+      featureEvents: p.featureEvents?.filter((key) => Object.hasOwn(events, key)) ?? null,
       events,
     }
-    await api('', data)
+    if (p.revision) await api('/' + encodeURIComponent(p.id), data, 'projects', 'PATCH')
+    else await api('', data)
     await router.replace({ path: '/projects', query: { project: p.id } })
     emit('refresh')
     message.value = 'Saved'
@@ -143,6 +144,7 @@ async function key(op: string) {
     secret.value = result.secret
     p.revision = result.revision
     if (op.endsWith('server')) p.hasSecret = op.startsWith('rotate')
+    else if (op.endsWith('report')) p.hasReportKey = op.startsWith('rotate')
     else p.publicKey = result.publicKey
     message.value = 'Key updated'
     emit('refresh')
@@ -501,10 +503,6 @@ function dashboard() {
               >Send this key as a Bearer token to /v1/events from your backend. Omit the Origin header
               and keep the key out of browser code.</small
             >
-            <div v-if="secret" class="reveal">
-              <strong>Copy now. This key is shown once.</strong><code>{{ secret }}</code
-              ><button class="link" @click="copy(secret)">Copy server key</button>
-            </div>
             <div class="row wrap">
               <button class="link" @click="key('rotate-server')" :disabled="busy">
                 {{ form.hasSecret ? 'Rotate server key' : 'Issue server key' }}
@@ -516,6 +514,30 @@ function dashboard() {
                 :disabled="busy"
               >
                 Revoke server key
+              </button>
+            </div>
+            <h3>Report key</h3>
+            <small>
+              Read aggregate reports for this project from your backend. This key excludes individual
+              journeys and project settings. Keep it out of browser code.
+            </small>
+            <div class="row wrap">
+              <button class="link" @click="key('rotate-report')" :disabled="busy">
+                {{ form.hasReportKey ? 'Rotate report key' : 'Issue report key' }}
+              </button>
+              <button
+                v-if="form.hasReportKey"
+                class="danger"
+                @click="key('revoke-report')"
+                :disabled="busy"
+              >
+                Revoke report key
+              </button>
+            </div>
+            <div v-if="secret" class="reveal">
+              <strong>Copy now. This key is shown once.</strong><code>{{ secret }}</code>
+              <button class="link" @click="copy(secret)">
+                {{ secret.startsWith('rk_') ? 'Copy report key' : 'Copy server key' }}
               </button>
             </div>
           </section>

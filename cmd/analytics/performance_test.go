@@ -117,7 +117,7 @@ func TestPerformance(t *testing.T) {
 		t.Log("refresh", time.Since(start))
 	}
 	for _, span := range []int{7, 30, 90} {
-		req, err := http.NewRequestWithContext(ctx, "GET", fmt.Sprintf("%s/admin/api/reports/overview?project=sample-board&days=%d", server.URL, span), nil)
+		req, err := http.NewRequestWithContext(ctx, "GET", fmt.Sprintf("%s/v1/reports/overview?project=sample-board&days=%d", server.URL, span), nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -203,7 +203,7 @@ func TestPerformance(t *testing.T) {
 				name string
 				span int
 			}{{"overview", 30}, {"overview", 7}, {"overview", 90}, {"events", 90}, {"journeys", 90}} {
-				req, err := http.NewRequestWithContext(ctx, "GET", fmt.Sprintf("%s/admin/api/reports/%s?project=sample-board&days=%d", server.URL, panel.name, panel.span), nil)
+				req, err := http.NewRequestWithContext(ctx, "GET", fmt.Sprintf("%s/v1/reports/%s?project=sample-board&days=%d", server.URL, panel.name, panel.span), nil)
 				if err != nil {
 					t.Error(err)
 					return

@@ -79,6 +79,8 @@ The home page and dashboard sidebar link to two public references. Open **API do
 
 Websites, extensions and backends all use `POST /v1/events`. Send the public write key or server key in `Authorization: Bearer <key>` and omit `project` from the JSON body. When upgrading, follow the [client migration notes](docs/sdk.md#access-and-keys).
 
+Backends can also [measure active accounts and MCP tool calls](docs/backend.md#account-activity-and-mcp-calls) and read daily totals with a separate project report key.
+
 Stop the server with Ctrl+C. Run `docker stop analytics-dev` to remove the disposable database and its data. For persistent storage, use the [deployment guide](docs/production.md).
 
 ## How it works

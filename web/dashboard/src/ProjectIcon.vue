@@ -7,7 +7,7 @@ const failed = ref('')
 const icon = computed(() => {
   const p = props.project
   if (!live || (!p.website && !p.origins?.some((o) => o.startsWith('https://')))) return ''
-  return '/admin/api/projects/' + encodeURIComponent(p.id) + '/icon?v=' + p.revision
+  return '/v1/projects/' + encodeURIComponent(p.id) + '/icon?v=' + p.revision
 })
 </script>
 <template>

@@ -23,7 +23,7 @@ func TestAdminCSRFFallback(t *testing.T) {
 	call := func(method, path, body, token string, want int) string {
 		t.Helper()
 		r := httptest.NewRequest(method, "https://site.test"+path, strings.NewReader(body))
-		if strings.HasPrefix(path, "/admin/api/") {
+		if strings.HasPrefix(path, "/v1/") {
 			r.Header.Set("Content-Type", "application/json")
 			r.Header.Set("X-CSRF-Token", token)
 		} else {
@@ -43,10 +43,10 @@ func TestAdminCSRFFallback(t *testing.T) {
 		return w.Body.String()
 	}
 	const login = "/admin/login"
-	const projects = "/admin/api/projects"
+	const projects = "/v1/projects"
 	page := call("GET", login, "", "", 200)
 	csrf := cookies["_csrf"]
-	if csrf == nil || !csrf.Secure || !csrf.HttpOnly || csrf.Path != "/admin" || !strings.Contains(page, `name="csrf" value="`+csrf.Value+`"`) {
+	if csrf == nil || !csrf.Secure || !csrf.HttpOnly || csrf.Path != "/" || !strings.Contains(page, `name="csrf" value="`+csrf.Value+`"`) {
 		t.Fatal("missing login CSRF token")
 	}
 	call("POST", login, "key="+site.Owner, "", 403)
@@ -60,6 +60,8 @@ func TestAdminCSRFFallback(t *testing.T) {
 	call("POST", projects, "{}", "", 403)
 	call("POST", projects, "{}", "invalid", 403)
 	call("POST", projects, `{"id":"draft","name":"Draft","enabled":true,"channels":["web"],"origins":["https://service.test"],"steps":["start","finish"],"events":{"start":{},"finish":{}}}`, csrf.Value, 200)
+	call("PATCH", projects+"/draft", `{"revision":1,"name":"Updated"}`, "", 403)
+	call("PATCH", projects+"/draft", `{"revision":1,"name":"Updated"}`, csrf.Value, 200)
 	call("POST", "/admin/logout", "", "", 403)
 	call("POST", "/admin/logout", "csrf="+csrf.Value, "", 303)
 	call("GET", projects, "", "", 401)

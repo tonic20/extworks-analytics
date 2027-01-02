@@ -25,7 +25,26 @@ With mise and no shell activation, use `mise exec -- go build -o analytics ./cmd
 
 Select **API docs** on the home page or in the dashboard sidebar to open Swagger UI at `/api-docs`. Use **Download OpenAPI YAML** to save the [OpenAPI 3.1 specification](../internal/admin/openapi.yaml) from `/openapi.yaml`. Both routes are public. The viewer runs locally in the browser with request execution and external validation disabled. Owner requests still require a session.
 
-Use the collector host for events and health checks and the site host for admin requests. On loopback, both use the same origin. See the [MCP guide](mcp.md) for agent tools.
+The dashboard and external clients use the same versioned API. On loopback, both use the same origin. On separate hosts, choose the host by credential. See the [MCP guide](mcp.md) for agent tools.
+
+| Request | Site host with owner session | Collector host with Bearer key |
+| --- | --- | --- |
+| `POST /v1/events` | Unavailable | Public or server write key |
+| `GET /v1/reports/{report}` | All reports | Aggregate reports for the key's project |
+| `GET /v1/reports/journeys` | Individual attempts | Unavailable |
+| `/v1/projects` and `/v1/agents` | Owner only | Unavailable |
+
+Use one credential per request. Backend report keys cannot write events or change settings.
+The collector rejects browser origins for reports. A report key grants access to all
+aggregate reports of the selected project, including CSV. Check existing recipients
+when upgrading from an activity-only report key.
+
+Create projects with `POST /v1/projects`. Read the current `revision` from
+`GET /v1/projects` and send it with the fields to change in `PATCH /v1/projects/{id}`.
+Omitted fields keep their values. Supplied maps and lists replace the entire field.
+Use `POST /v1/projects/{id}/keys/{action}` with the current revision for key changes.
+Each successful write returns the next revision. On HTTP 409, reload the project
+and review the intervening changes before retrying.
 
 ## Owner access and reports
 
@@ -33,13 +52,39 @@ Set `OWNER_TOKEN` to a private, randomly generated key of at least 32 characters
 
 Echo limits owner logins to a burst of 10 attempts and restores one attempt every six seconds per server process. Echo CSRF checks Fetch Metadata on admin requests. Clients without Fetch Metadata must first GET the login page, keep its cookies and submit the hidden `csrf` field. Use the dashboard's `csrf-token` meta value as `X-CSRF-Token` for JSON writes and as `csrf` for logout.
 
-Authenticated clients can read `GET /admin/api/reports/{report}?project=sample-board&days=30`. Available reports are `overview`, `events`, `funnels`, `retention`, `versions`, `journeys` and `daily.csv`. By default the API returns 7, 30 or 90 complete UTC days. Set `includeToday=1` to end the range on the current UTC date or combine it with `days=1` for today alone. Live ranges omit prior-period comparisons. For projects with `allTime` enabled, `days=all&includeToday=1` includes every start since collection began. Numeric periods still select by start date. Use `channel`, `browser`, `version` and `input` for dimensions. Journey details also support `status`, `stage`, `day` (zero is the last selected day), `event`, `reason`, `choice`, `flow` and a zero-based `offset` for pages of 12.
+Authenticated clients can read `GET /v1/reports/{report}?project=sample-board&days=30`. Aggregate reports are `overview`, `events`, `funnels`, `retention`, `versions`, `activity` and `daily.csv`. The owner can also read `journeys`. By default the API returns 7, 30 or 90 complete UTC days. Set `includeToday=1` to end the range on the current UTC date or combine it with `days=1` for today alone. Live ranges omit prior-period comparisons. For projects with `allTime` enabled, `days=all&includeToday=1` includes every start since collection began. Numeric periods still select by start date. Use `channel`, `browser`, `version` and `input` for dimensions. Journey details also support `status`, `stage`, `day` (zero is the last selected day), `event`, `reason`, `choice`, `flow` and a zero-based `offset` for pages of 12.
 
 The report reader shares one aggregate for up to 30 seconds within a UTC day. The cache key includes the project ID, settings revision, reporting period and dimension filters. Concurrent requests for the same aggregate share a single calculation. Journey details always read current rows. The Events panel fetches anonymous counts separately when building a response.
 
 Live reports show committed events dated today even if a client clock is slightly ahead. Ingestion allows up to five minutes of clock skew. Attempts are grouped by their starting UTC date.
 
 The dashboard requests live JSON reports by default. It checks every five seconds while visible and sends the previous `ETag` in `If-None-Match`. An unchanged request returns HTTP 304 after session and project validation, skipping all report queries. Each committed batch with new events advances the project version in the serving process. A 30-second fallback covers pending timeouts, worker updates and writes to another process. The hourly River job maintains historical activity. Live reads combine it with recent raw attempts, including at least two prior days for late arrivals.
+
+## Account activity and MCP calls
+
+Backends can attach an optional `activity` object to one event per action
+in a server-key batch on the web or event channel without a browser ID.
+Use a project-specific random UUIDv4 per account. Keep it separate from
+credentials and browser IDs. Disclose account linkage before collecting it.
+
+- Use `{"source":"web","account_id":"a6222215-28ff-4f4e-9dc1-a6395e531ee5"}` on a successful member action.
+- For a signed-in MCP tool call, use `mcp` and supply the same account UUID only on success.
+- Use `{"source":"guest"}` on an anonymous MCP tool call. Count each call once, including failures.
+
+The marker is processed on the first insert of its event, using the event's
+UTC date. Retries must keep the original event ID. The collector stores daily
+account membership by source separately from event records, plus daily call
+totals. The hourly worker retains 90 UTC dates including today independently
+of raw event pruning. Browser retention and funnel conversion are unchanged.
+
+In the project key settings, issue a **Report key**. Store this
+secret on the consuming server. Send it as a Bearer token without Origin to
+`GET /v1/reports/activity?project=sample-board&days=30&includeToday=1` on the collector host.
+Rotation and revocation take effect on the next request. Activity accepts
+only project, days and includeToday. Its 90-day history includes the current
+UTC date. It returns an empty days array until the first retained observation.
+Each daily row contains the date, active accounts on the web and through MCP,
+their distinct union (`combined`), and `signed_in` and `anonymous` call totals.
 
 ## Send a synthetic request
 

@@ -3,8 +3,10 @@ info:
   title: Extworks Analytics API
   version: 1.0.0
   description: |
-    Send events and health checks to the collector (API_HOST). Use the dashboard
-    origin (SITE_HOST) for owner requests. Local development serves both on one origin.
+    Use the dashboard origin (SITE_HOST) with an owner session for project management,
+    agent access and all reports. Use the collector (API_HOST) with a report key for
+    aggregate reports, or a write key for events. Local development serves both on
+    one origin. Session login and logout stay under /admin.
 
     Sign in at `/admin/login` for an owner session. For clients without Fetch Metadata,
     keep the login page cookies and submit its hidden `csrf` field with the access key.
@@ -106,12 +108,79 @@ paths:
         '415': { $ref: '#/components/responses/UnsupportedMedia' }
         '429': { $ref: '#/components/responses/RateLimit' }
         '503': { $ref: '#/components/responses/Unavailable' }
-  /admin/api/reports/{report}:
+  /v1/reports/activity:
+    servers:
+      - url: https://{apiHost}
+        variables:
+          apiHost: { default: api.example.org }
+      - url: /
     get:
+      operationId: accountActivity
+      tags: [Reports]
+      summary: Read daily active accounts and MCP tool calls
+      description: Use includeToday=1 for a live range. Omits days before the first retained observation.
+      security:
+        - ownerSession: []
+        - reportKey: []
+      parameters:
+        - name: project
+          in: query
+          required: true
+          schema: { type: string }
+        - name: days
+          in: query
+          description: One day requires includeToday=1.
+          schema: { type: integer, enum: [1, 7, 30, 90], default: 30 }
+        - name: includeToday
+          in: query
+          schema: { type: string, enum: ['0', '1'], default: '0' }
+        - { name: If-None-Match, in: header, schema: { type: string } }
+      responses:
+        '200':
+          description: Each account counts once per day in combined, including accounts active on both channels.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [project, days]
+                properties:
+                  project: { type: string }
+                  days:
+                    type: array
+                    items:
+                      type: object
+                      required: [date, web, mcp, combined, signed_in, anonymous]
+                      properties:
+                        date: { type: string, format: date }
+                        web: { type: integer }
+                        mcp: { type: integer }
+                        combined: { type: integer }
+                        signed_in: { type: integer }
+                        anonymous: { type: integer }
+        '304': { description: Live report unchanged. }
+        '400': { description: Invalid period or unsupported filter. }
+        '401': { description: Missing or invalid owner session or project report key. }
+        '403': { description: Origin header supplied to the collector. }
+        '429': { $ref: '#/components/responses/RateLimit' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /v1/reports/{report}:
+    servers:
+      - url: /
+        description: Dashboard or local origin
+      - url: https://{apiHost}
+        variables:
+          apiHost: { default: api.example.org }
+    get:
+      security:
+        - ownerSession: []
+        - reportKey: []
       operationId: getReport
       tags: [Reports]
       summary: Read a dashboard report or export daily totals
       description: |
+        Journeys require an owner session on the dashboard origin.
+        Report keys can read only aggregate reports for their own project.
+        Send them to the collector without an Origin header.
         Use `daily.csv` for a CSV download. All other reports return JSON.
         The events report includes standalone counts when channel and input are omitted.
         Journey filters affect the attempt list only. Set flow to include one attempt and
@@ -172,10 +241,12 @@ paths:
                 2026-01-01,10,8,1,0,80.0%,10.0%
         '304': { description: Live JSON report unchanged. }
         '400': { description: 'Invalid project, funnel or period.' }
-        '401': { $ref: '#/components/responses/Unauthorized' }
-        '404': { description: Unknown report. }
+        '401': { description: Missing or invalid owner session or project report key. }
+        '403': { description: Origin header supplied to the collector. }
+        '404': { description: Unknown report or owner-only report on the collector. }
+        '429': { $ref: '#/components/responses/RateLimit' }
         '503': { $ref: '#/components/responses/Unavailable' }
-  /admin/api/projects:
+  /v1/projects:
     get:
       operationId: listProjects
       tags: [Projects]
@@ -191,10 +262,10 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '503': { $ref: '#/components/responses/Unavailable' }
     post:
-      operationId: saveProject
+      operationId: createProject
       tags: [Projects]
-      summary: Create a project or replace its settings
-      description: Omit revision or send zero to create. Send the current revision and full settings to update.
+      summary: Create a project
+      description: Omit revision or send zero. Use PATCH to edit an existing project.
       parameters:
         - $ref: '#/components/parameters/CSRF'
       requestBody:
@@ -220,19 +291,50 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '409': { $ref: '#/components/responses/RevisionConflict' }
         '503': { $ref: '#/components/responses/Unavailable' }
-  /admin/api/projects/{id}/keys/{action}:
+  /v1/projects/{id}:
+    patch:
+      operationId: updateProject
+      tags: [Projects]
+      summary: Update project settings at the current revision
+      description: |
+        Send the revision and the top-level project fields to change. Omitted
+        fields are preserved. Supplied maps and arrays replace the entire field.
+        The project ID cannot change. Keys have separate management routes.
+      parameters:
+        - $ref: '#/components/parameters/ProjectId'
+        - $ref: '#/components/parameters/CSRF'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [revision]
+              properties:
+                revision: { type: integer, format: int64, minimum: 1 }
+              description: Other fields follow the Project schema.
+            example: { revision: 1, enabled: false }
+      responses:
+        '200': { $ref: '#/components/responses/Saved' }
+        '400': { description: Invalid project settings or revision. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { description: Unknown project. }
+        '409': { $ref: '#/components/responses/RevisionConflict' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /v1/projects/{id}/keys/{action}:
     post:
       operationId: changeProjectKey
       tags: [Projects]
-      summary: Rotate or revoke a public or server key
-      description: The previous key stops working immediately. Copy a new server secret from the response once.
+      summary: Rotate or revoke a public, server or report key
+      description: The previous key stops working immediately. A new server or report secret is shown once.
       parameters:
         - $ref: '#/components/parameters/CSRF'
         - $ref: '#/components/parameters/ProjectId'
         - name: action
           in: path
           required: true
-          schema: { type: string, enum: [rotate-public, revoke-public, rotate-server, revoke-server] }
+          schema: { type: string, enum: [rotate-public, revoke-public, rotate-server, revoke-server, rotate-report, revoke-report] }
       requestBody:
         required: true
         content:
@@ -251,7 +353,7 @@ paths:
         '404': { description: Unknown action. }
         '409': { $ref: '#/components/responses/RevisionConflict' }
         '503': { $ref: '#/components/responses/Unavailable' }
-  /admin/api/projects/{id}/icon:
+  /v1/projects/{id}/icon:
     get:
       operationId: getProjectIcon
       tags: [Projects]
@@ -265,7 +367,7 @@ paths:
             'image/*': { schema: { type: string, format: binary } }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { description: Project or icon unavailable. }
-  /admin/api/agents:
+  /v1/agents:
     get:
       operationId: listAgents
       tags: [Agents]
@@ -313,7 +415,7 @@ paths:
         '404': { description: Agent access disabled. }
         '409': { description: Invalid grant or identity already in use. }
         '503': { $ref: '#/components/responses/Unavailable' }
-  /admin/api/agents/{id}/{action}:
+  /v1/agents/{id}/{action}:
     post:
       operationId: reviewAgentAccess
       tags: [Agents]
@@ -435,6 +537,10 @@ paths:
         '503': { $ref: '#/components/responses/Unavailable' }
 components:
   securitySchemes:
+    reportKey:
+      type: http
+      scheme: bearer
+      description: Project-specific read-only aggregate report key (rk_…). Keep on the backend.
     ownerSession:
       type: apiKey
       in: cookie
@@ -573,6 +679,19 @@ components:
       required: [event_id, occurred_at, name]
       properties:
         event_id: { $ref: '#/components/schemas/UUID' }
+        activity:
+          type: object
+          additionalProperties: false
+          description: Server only. Mark a single event per action. Include a random account UUID on successful member activity. Every mcp or guest marker counts one tool call.
+          required: [source]
+          properties:
+            source: { type: string, enum: [web, mcp, guest] }
+            account_id: { $ref: '#/components/schemas/UUID' }
+          allOf:
+            - if: { properties: { source: { const: web } } }
+              then: { required: [account_id] }
+            - if: { properties: { source: { const: guest } } }
+              then: { properties: { account_id: false } }
         flow_id:
           $ref: '#/components/schemas/UUID'
           description: One per attempt. Omit for standalone events.
@@ -629,7 +748,7 @@ components:
         stop: { type: string }
         dimension: { type: string, description: Registered breakdown event with a property. }
         allTime: { type: boolean }
-        featureEvents: { type: array, uniqueItems: true, items: { type: string } }
+        featureEvents: { type: [array, 'null'], uniqueItems: true, items: { type: string } }
         errorReasons:
           type: object
           additionalProperties:
@@ -669,6 +788,7 @@ components:
             revision: { type: integer, format: int64, minimum: 0 }
             publicKey: { type: string, readOnly: true }
             hasSecret: { type: boolean, readOnly: true }
+            hasReportKey: { type: boolean, readOnly: true }
       unevaluatedProperties: false
     Stats:
       type: object

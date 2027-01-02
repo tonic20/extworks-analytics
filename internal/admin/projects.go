@@ -1,6 +1,7 @@
 package admin
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"io"
@@ -15,15 +16,45 @@ import (
 
 func decode(r *http.Request, target any) bool {
 	mt, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
-	d := json.NewDecoder(r.Body)
+	return err == nil && mt == "application/json" && decodeJSON(r.Body, target)
+}
+
+func decodeJSON(reader io.Reader, target any) bool {
+	d := json.NewDecoder(reader)
 	d.DisallowUnknownFields()
-	return err == nil && mt == "application/json" && d.Decode(target) == nil && d.Decode(new(any)) == io.EOF
+	return d.Decode(target) == nil && d.Decode(new(any)) == io.EOF
+}
+
+// PATCH replaces supplied top-level fields, including whole maps and lists.
+// The revision is required from the client and checked atomically by Save.
+func (s *Site) patchProject(c *echo.Context, p *contracts.Project) error {
+	r := c.Request()
+	var patch, fields map[string]json.RawMessage
+	if !decode(r, &patch) || patch["revision"] == nil {
+		return echo.ErrBadRequest
+	}
+	id := c.Param("id")
+	err := s.Pool.QueryRow(r.Context(), "SELECT settings FROM projects WHERE id=$1", id).Scan(&fields)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return echo.ErrNotFound
+	}
+	if err != nil {
+		return echo.ErrServiceUnavailable
+	}
+	for name, value := range patch {
+		fields[name] = value
+	}
+	data, err := json.Marshal(fields)
+	if err != nil || len(data) > 64<<10 || !decodeJSON(bytes.NewReader(data), p) || p.ID != id || p.Revision < 1 {
+		return echo.ErrBadRequest
+	}
+	return nil
 }
 
 func (s *Site) projects(c *echo.Context) error {
 	r := c.Request()
 	ctx := r.Context()
-	if r.Method != http.MethodPost {
+	if r.Method == http.MethodGet || r.Method == http.MethodHead {
 		list, err := contracts.List(ctx, s.Pool)
 		if err != nil {
 			return c.String(http.StatusServiceUnavailable, "Projects unavailable")
@@ -44,8 +75,12 @@ func (s *Site) projects(c *echo.Context) error {
 		}
 		p.ID, p.Revision = c.Param("id"), req.Revision
 	} else {
-		if !decode(r, &p) {
-			return c.String(http.StatusBadRequest, "Expected a JSON request")
+		if r.Method == http.MethodPatch {
+			if err := s.patchProject(c, &p); err != nil {
+				return err
+			}
+		} else if !decode(r, &p) || p.Revision != 0 {
+			return c.String(http.StatusBadRequest, "Expected a new project without a revision")
 		}
 		if err := p.Validate(); err != nil {
 			return c.String(http.StatusBadRequest, err.Error())

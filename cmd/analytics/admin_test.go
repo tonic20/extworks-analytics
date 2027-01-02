@@ -51,7 +51,7 @@ func TestOwnerReports(t *testing.T) {
 	call("GET", "login", "", 200)
 	call("POST", "login", "key=no", 401)
 	call("POST", "login", "foreign", 403)
-	call("GET", "api/reports/overview", "", 401)
+	call("GET", "/v1/reports/overview", "", 401)
 	cookie = call("POST", "login", "key="+site.Owner, 303).Result().Cookies()[0]
 	for path, contentType := range map[string]string{
 		"/api-docs": "text/html", "/openapi.yaml": "application/yaml",
@@ -82,21 +82,22 @@ func TestOwnerReports(t *testing.T) {
 	}
 	// A fresh instance must accept the same browser and key, but reject a rotated key.
 	h = (&admin.Site{Pool: store.Pool, Owner: rand.Text() + rand.Text()}).Handler(true)
-	call("GET", "api/reports/overview", "", 401)
+	call("GET", "/v1/reports/overview", "", 401)
 	h = (&admin.Site{Pool: store.Pool, Owner: site.Owner}).Handler(true)
-	call("GET", "api/reports/unknown", "", 404)
+	call("GET", "/v1/reports/unknown", "", 404)
 	// Re-authentication rotates this browser's session without revoking other browsers.
 	old := cookie
 	first := call("POST", "login", "key="+site.Owner, 303).Result().Cookies()[0]
 	if first.Value == old.Value {
 		t.Fatal("login reused a token")
 	}
-	call("GET", "api/projects", "", 401)
+	call("GET", "/v1/projects", "", 401)
 	cookie = nil
 	second := call("POST", "login", "key="+site.Owner, 303).Result().Cookies()[0]
 	cookie = first
-	call("GET", "api/reports/unknown", "", 404)
-	call("GET", "api/reports/overview?days=10", "", 400)
+	call("GET", "/v1/reports/unknown", "", 404)
+	call("GET", "/v1/reports/overview?days=10", "", 400)
+	call("GET", "/v1/reports/activity?project=sample-board&days=7&includeToday=1", "", 200)
 	// Use yesterday even if the integration suite runs near UTC midnight.
 	b := ingest.Batch{Project: "sample-board", Browser: "chrome", Channel: "extension", Version: "1.2", InstallationID: "be865ab6-0994-4fd7-8e99-66ed62c50cb8", Events: []ingest.Event{{ID: "ea4a01f4-03ee-4bc4-8420-64c5343e79f7", FlowID: "d6222215-28ff-4f4e-9dc1-a6395e531ee5", Seq: 1, Name: "task_opened"}}}
 	b.Events[0].OccurredAt = time.Now().UTC().Truncate(24 * time.Hour).Add(-time.Second)
@@ -104,7 +105,7 @@ func TestOwnerReports(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, key := range []string{"overview", "retention", "versions", "events", "funnels", "journeys", "daily.csv"} {
-		w := call("GET", "api/reports/"+key+"?project=sample-board", "", 200)
+		w := call("GET", "/v1/reports/"+key+"?project=sample-board", "", 200)
 		if key == "daily.csv" {
 			if strings.Count(w.Body.String(), "\n") != 31 {
 				t.Fatal("wrong CSV")
@@ -117,13 +118,13 @@ func TestOwnerReports(t *testing.T) {
 	if call("POST", "logout", "", 303).Result().Cookies()[0].MaxAge != -1 {
 		t.Fatal("logout did not remove the cookie")
 	}
-	call("GET", "api/reports/events", "", 401)
+	call("GET", "/v1/reports/events", "", 401)
 	cookie = second
-	call("GET", "api/reports/overview?project=sample-board", "", 200)
+	call("GET", "/v1/reports/overview?project=sample-board", "", 200)
 	if _, err := store.Pool.Exec(t.Context(), "UPDATE owner_sessions SET expiry = now()"); err != nil {
 		t.Fatal(err)
 	}
-	call("GET", "api/reports/events", "", 401)
+	call("GET", "/v1/reports/events", "", 401)
 }
 
 func TestLoginLimit(t *testing.T) {
@@ -160,7 +161,7 @@ func TestRuntimeProjects(t *testing.T) {
 		if path == "/admin/login" {
 			r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 		}
-		if strings.HasPrefix(path, "/admin/") {
+		if path != "/v1/events" {
 			r.Header.Set("Sec-Fetch-Site", "same-origin")
 			if origin != "" {
 				r.Header.Set("Sec-Fetch-Site", "cross-site")
@@ -172,7 +173,7 @@ func TestRuntimeProjects(t *testing.T) {
 		if bearer != "" {
 			r.Header.Set("Authorization", "Bearer "+bearer)
 		}
-		if cookie != nil && strings.HasPrefix(path, "/admin/") {
+		if cookie != nil && path != "/v1/events" {
 			r.AddCookie(cookie)
 		}
 		w := httptest.NewRecorder()
@@ -182,13 +183,15 @@ func TestRuntimeProjects(t *testing.T) {
 		}
 		return w
 	}
-	const root = "/admin/api/projects"
+	const root = "/v1/projects"
 	const op = root + "/draft/keys/"
 	const siteURL = "https://service.test"
 	call("GET", root+"/draft/icon", "", "", "", 401)
 	call("GET", root, "", "", "", 401)
 	call("POST", root, "{}", "", "", 401)
 	cookie = call("POST", "/admin/login", "key="+site.Owner, "", "", 303).Result().Cookies()[0]
+	call("GET", "/v1/reports/journeys?project=draft", "", "", "rk_invalid", 404)
+	call("GET", root, "", "", "rk_invalid", 401)
 	if list := call("GET", root, "", "", "", 200); strings.TrimSpace(list.Body.String()) != "[]" {
 		t.Fatal("expected empty project list")
 	}
@@ -234,10 +237,34 @@ func TestRuntimeProjects(t *testing.T) {
 	send(issued.Secret, "", 200)
 	rotate("revoke-server", 3)
 	send(issued.Secret, "", 401)
-	post(root, strings.Replace(settings, `"enabled":true`, `"enabled":false,"revision":4`, 1), 200)
+	call("POST", root, `{"revision":4,"enabled":false}`, "", "", 400)
+	call("PATCH", root+"/draft", `{"enabled":false}`, "", "", 400)
+	call("PATCH", root+"/draft", `{"revision":4,"id":"another"}`, "", "", 400)
+	call("PATCH", root+"/draft", `{"revision":4,"name":"changed"}`, siteURL, "", 403)
+	call("PATCH", root+"/draft", `{"revision":4,"enabled":false}`, "", "", 200)
+	call("PATCH", root+"/draft", `{"revision":4,"enabled":true}`, "", "", 409)
 	send(issued.PublicKey, siteURL, 403)
 	rotate("revoke-public", 5)
 	send(issued.PublicKey, "", 401)
+	var report struct{ Secret string }
+	if err := json.Unmarshal([]byte(rotate("rotate-report", 6)), &report); err != nil || !strings.HasPrefix(report.Secret, "rk_") {
+		t.Fatal("expected a report key", err)
+	}
+	list = call("GET", root, "", "", "", 200).Body.String()
+	if !strings.Contains(list, `"hasReportKey":true`) || strings.Contains(list, report.Secret) {
+		t.Fatal("invalid report key status")
+	}
+	const activity = "/v1/reports/activity?project=draft&days=7&includeToday=1"
+	ownerReport := call("GET", activity, "", "", "", 200)
+	keyReport := call("GET", activity, "", "", report.Secret, 200)
+	if ownerReport.Body.String() != keyReport.Body.String() || keyReport.Header().Get("ETag") == "" {
+		t.Fatal("inconsistent live activity reports")
+	}
+	rotate("revoke-report", 7)
+	call("GET", activity, "", "", report.Secret, 401)
+	if strings.Contains(call("GET", root, "", "", "", 200).Body.String(), `"hasReportKey":true`) {
+		t.Fatal("report key still active")
+	}
 	if strings.Contains(call("GET", root, "", "", "", 200).Body.String(), issued.PublicKey) {
 		t.Fatal("key still active")
 	}

@@ -23,15 +23,15 @@ func writeKey(r *http.Request) (key, kind string) {
 	if len(values) == 0 {
 		return "", "public"
 	}
-	if len(values) != 1 {
-		return "", "invalid"
-	}
-	scheme, token, ok := strings.Cut(values[0], " ")
-	if !ok || !strings.EqualFold(scheme, "Bearer") || token == "" || len(token) > 100 || strings.ContainsAny(token, " \t,") {
+	token := contracts.Bearer(values)
+	if token == "" {
 		return "", "invalid"
 	}
 	if strings.HasPrefix(token, "sk_") {
 		return token, "server"
+	}
+	if strings.HasPrefix(token, "rk_") {
+		return token, "report"
 	}
 	// Imported public keys can predate the pk_ prefix. Never look up by project ID.
 	return token, "public"

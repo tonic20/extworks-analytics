@@ -26,6 +26,25 @@ type Event struct {
 	OccurredAt time.Time         `json:"occurred_at"`
 	Name       string            `json:"name"`
 	Props      map[string]string `json:"props,omitempty"`
+	Activity   *Activity         `json:"activity,omitempty"`
+}
+
+// Activity is consumed at commit. Only successful member actions include an ID.
+type Activity struct {
+	Source    string `json:"source"`
+	AccountID string `json:"account_id,omitempty"`
+}
+
+func (a Activity) valid() bool {
+	switch a.Source {
+	case "web":
+		return uuid4.MatchString(a.AccountID)
+	case "mcp":
+		return a.AccountID == "" || uuid4.MatchString(a.AccountID)
+	case "guest":
+		return a.AccountID == ""
+	}
+	return false
 }
 
 var (
@@ -65,6 +84,9 @@ func (b Batch) Validate(now time.Time, project contracts.Settings) error {
 	// Leave room for clock skew on both sides of the SDK's 24-hour retry window.
 	const skew = 5 * time.Minute
 	for _, e := range b.Events {
+		if e.Activity != nil && (b.Channel == "extension" || b.InstallationID != "" || !e.Activity.valid()) {
+			return errInvalid
+		}
 		if !uuid4.MatchString(e.ID) {
 			return errInvalid
 		}
