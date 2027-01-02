@@ -28,6 +28,7 @@ type Catalog = {
 }
 
 const props = defineProps<{ mode: string; endpoint: string }>()
+const usesToken = computed(() => props.mode === 'token' || props.mode === 'example')
 const catalog = shallowRef<Catalog>()
 const error = ref('')
 const query = ref('')
@@ -69,11 +70,7 @@ function constraint(field: Parameter) {
 async function load() {
   error.value = ''
   try {
-    const response = await fetch('/admin/mcp.json')
-    if (response.status === 401) {
-      location.replace('/admin/login')
-      return
-    }
+    const response = await fetch('/mcp.json')
     if (!response.ok) throw new Error()
     catalog.value = await response.json()
   } catch {
@@ -86,11 +83,11 @@ onMounted(load)
 <template>
   <header>
     <nav>
-      <a href="/admin/" class="brand"
-        ><img src="../landing/images/logo.svg" width="30" height="30" alt="" />Dashboard</a
+      <a href="/" class="brand" aria-label="Extworks home"
+        ><img src="../landing/images/logo.svg" width="30" height="30" alt="" /><span>Extworks</span></a
       >
-      <a href="/admin/docs">API docs</a>
-      <a href="/admin/mcp.json" class="download" download><Download :size="16" />Download JSON</a>
+      <a href="/api-docs">API docs</a>
+      <a href="/mcp.json" class="download" download><Download :size="16" />Download JSON</a>
     </nav>
   </header>
   <main>
@@ -105,7 +102,8 @@ onMounted(load)
       <details class="connect">
         <summary>
           <Cable :size="19" />Connect a client
-          <span>{{
+          <span v-if="mode === 'example'">Example</span>
+          <span v-else>{{
             mode === 'off' ? 'Disabled' : mode === 'oauth' ? 'OAuth' : 'Bearer token'
           }}</span><ChevronDown />
         </summary>
@@ -116,14 +114,18 @@ onMounted(load)
             available in this build.
           </p>
           <template v-else>
-            <p>
+            <p v-if="mode === 'example'">
+              This example uses a bearer token. Ask the owner for a grant and replace the example URL
+              with your server's MCP URL. Sign in as the owner to see this server's setup.
+            </p>
+            <p v-else>
               Create a grant in <a href="/admin/#/agents">Agent access</a>. Select only the projects and
               permissions your client needs. The dashboard session cannot authenticate MCP calls.
             </p>
             <p>
               Server URL <code>{{ endpoint }}</code>
             </p>
-            <p v-if="mode === 'token'">
+            <p v-if="usesToken">
               Store the one-time token in <code>EXTWORKS_MCP_TOKEN</code> in the client's environment.
               Restart the client after setting it.
             </p>
@@ -132,9 +134,9 @@ onMounted(load)
               OAuth provider when prompted by your client.
             </p>
             <h3>Codex</h3>
-            <pre><code>codex mcp add extworks --url {{ endpoint }}{{ mode === 'token' ? ' --bearer-token-env-var EXTWORKS_MCP_TOKEN' : '' }}</code></pre>
+            <pre><code>codex mcp add extworks --url {{ endpoint }}{{ usesToken ? ' --bearer-token-env-var EXTWORKS_MCP_TOKEN' : '' }}</code></pre>
             <h3>Claude Code</h3>
-            <template v-if="mode === 'token'">
+            <template v-if="usesToken">
               <p>
                 Merge this entry into your project's <code>.mcp.json</code>. Keep the environment
                 variable reference in the file.

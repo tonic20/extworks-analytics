@@ -23,7 +23,7 @@ With mise and no shell activation, use `mise exec -- go build -o analytics ./cmd
 
 ## API reference
 
-After signing in, select **API docs** in the dashboard sidebar or on the Projects page. Swagger UI opens at `/admin/docs` in a new tab. Use **Download OpenAPI YAML** to save the [OpenAPI 3.1 specification](../internal/admin/openapi.yaml) from `/admin/openapi.yaml`. Both routes require an owner session. The viewer runs locally in the browser with request execution and external validation disabled.
+Select **API docs** on the home page or in the dashboard sidebar to open Swagger UI at `/api-docs`. Use **Download OpenAPI YAML** to save the [OpenAPI 3.1 specification](../internal/admin/openapi.yaml) from `/openapi.yaml`. Both routes are public. The viewer runs locally in the browser with request execution and external validation disabled. Owner requests still require a session.
 
 Use the collector host for events and health checks and the site host for admin requests. On loopback, both use the same origin. See the [MCP guide](mcp.md) for agent tools.
 

@@ -45,6 +45,36 @@ func (s *Site) Handler(secure bool) http.Handler {
 	e := echo.New()
 	get := []string{http.MethodGet, http.MethodHead}
 	e.Match(get, "/", func(c *echo.Context) error { return web.Landing(c.Response(), signedIn(c)) })
+	e.Match(get, "/api-docs", func(c *echo.Context) error { return web.APIDocs(c.Response()) })
+	e.Match(get, "/openapi.yaml", func(c *echo.Context) error {
+		c.Response().Header().Set("X-Content-Type-Options", "nosniff")
+		return c.Blob(http.StatusOK, "application/yaml", openAPI)
+	})
+	e.Match(get, "/mcp-docs", func(c *echo.Context) error {
+		if !signedIn(c) {
+			return web.MCPDocs(c.Response(), "example", "https://analytics.example.org/mcp")
+		}
+		if s.Agents == nil {
+			return web.MCPDocs(c.Response(), "off", "")
+		}
+		mode := "token"
+		if s.Agents.Issuer != "" {
+			mode = "oauth"
+		}
+		return web.MCPDocs(c.Response(), mode, s.Agents.Resource)
+	})
+	e.Match(get, "/mcp.json", func(c *echo.Context) error {
+		if s.MCPCatalog == nil {
+			return echo.ErrServiceUnavailable
+		}
+		doc, err := s.MCPCatalog()
+		if err != nil {
+			return echo.ErrServiceUnavailable
+		}
+		c.Response().Header().Set("X-Content-Type-Options", "nosniff")
+		return c.JSONBlob(http.StatusOK, doc)
+	})
+
 	admin := e.Group("/admin", middleware.CSRFWithConfig(middleware.CSRFConfig{
 		TokenLookup: "header:X-CSRF-Token,form:csrf", CookiePath: "/admin", CookieSecure: secure,
 		CookieHTTPOnly: true, CookieSameSite: http.SameSiteStrictMode,
@@ -88,32 +118,6 @@ func (s *Site) Handler(secure bool) http.Handler {
 		return c.Redirect(http.StatusSeeOther, "/")
 	})
 	private.Match(get, "/", func(c *echo.Context) error { return web.Dashboard(c.Response(), csrfToken(c)) })
-	private.Match(get, "/docs", func(c *echo.Context) error { return web.APIDocs(c.Response()) })
-	private.Match(get, "/openapi.yaml", func(c *echo.Context) error {
-		c.Response().Header().Set("X-Content-Type-Options", "nosniff")
-		return c.Blob(http.StatusOK, "application/yaml", openAPI)
-	})
-	private.Match(get, "/docs/mcp", func(c *echo.Context) error {
-		mode, endpoint := "off", ""
-		if s.Agents != nil {
-			mode, endpoint = "token", s.Agents.Resource
-			if s.Agents.Issuer != "" {
-				mode = "oauth"
-			}
-		}
-		return web.MCPDocs(c.Response(), mode, endpoint)
-	})
-	private.Match(get, "/mcp.json", func(c *echo.Context) error {
-		if s.MCPCatalog == nil {
-			return echo.ErrServiceUnavailable
-		}
-		doc, err := s.MCPCatalog()
-		if err != nil {
-			return echo.ErrServiceUnavailable
-		}
-		c.Response().Header().Set("X-Content-Type-Options", "nosniff")
-		return c.JSONBlob(http.StatusOK, doc)
-	})
 	private.Match(get, "/api/projects", s.projects)
 	if s.Agents != nil {
 		private.Match(get, "/api/agents", s.agents)

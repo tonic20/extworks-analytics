@@ -13,16 +13,17 @@
     <script type="module" src="./javascript/gallery.js"></script>
   </head>
   <body>
-    <nav aria-label="Owner access">
+    <nav aria-label="Main">
       <div class="brand">
         <img alt="" width="35" height="35" src="./images/logo.svg" />Extworks Analytics
       </div>
-      {{if .}}
       <div class="links">
-        <a href="/admin/docs" target="_blank" rel="noopener">API docs</a>
+        <a href="/api-docs">API docs</a>
+        <a href="/mcp-docs">MCP docs</a>
+        {{if .}}
         <a class="action" href="/admin/">Open dashboard</a>
+        {{else}}<a class="action" href="/admin/login">Log in</a>{{end}}
       </div>
-      {{else}}<a class="action" href="/admin/login">Log in</a>{{end}}
     </nav>
     <main>
       <section>

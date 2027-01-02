@@ -17,7 +17,9 @@ func routes(site *admin.Site, collector, agents http.Handler, webHost, apiHost s
 	web.Assets(siteMux)
 	site.MCPCatalog = sync.OnceValues(mcpserver.Catalog)
 	pages := site.Handler(!local)
-	siteMux.Handle("GET /{$}", pages)
+	for _, path := range []string{"/{$}", "/api-docs", "/mcp-docs", "/openapi.yaml", "/mcp.json"} {
+		siteMux.Handle("GET "+path, pages)
+	}
 	siteMux.Handle("/admin/", pages)
 	if agents != nil {
 		siteMux.Handle("/mcp", agents)

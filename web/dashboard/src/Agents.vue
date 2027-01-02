@@ -127,7 +127,7 @@ onMounted(() => load())
       <nav class="between wrap">
         <button class="link" @click="router.push('/projects')"><ArrowLeft :size="16" />Projects</button>
         <div class="row">
-          <a class="link" href="/admin/docs" target="_blank" rel="noopener">API docs</a>
+          <a class="link" href="/api-docs" target="_blank" rel="noopener">API docs</a>
           <LogoutForm />
         </div>
       </nav>

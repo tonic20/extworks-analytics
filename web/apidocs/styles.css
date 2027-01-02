@@ -8,10 +8,13 @@ header {
   margin: auto;
   padding: 18px 20px;
   display: flex;
-  justify-content: space-between;
   flex-wrap: wrap;
-  gap: 12px;
+  gap: 12px 20px;
   border-bottom: 1px solid #e4e6ed;
+}
+header a:first-child {
+  margin-right: auto;
+  color: #191e31;
 }
 header a {
   display: flex;
@@ -27,6 +30,13 @@ header a:hover {
   text-decoration: underline;
 }
 @media (max-width: 600px) {
+  header {
+    padding: 16px 14px;
+    gap: 12px;
+  }
+  header a {
+    font-size: 13px;
+  }
   .swagger-ui .response-col_links {
     display: none;
   }
@@ -36,5 +46,10 @@ header a:hover {
   }
   .swagger-ui .opblock-body {
     overflow-x: auto;
+  }
+}
+@media (max-width: 420px) {
+  header a:first-child span {
+    display: none;
   }
 }

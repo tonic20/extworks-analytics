@@ -27,7 +27,10 @@ func TestOwnerReports(t *testing.T) {
 	var cookie *http.Cookie
 	call := func(method, path, body string, want int) *httptest.ResponseRecorder {
 		t.Helper()
-		r := httptest.NewRequest(method, "https://analytics.example/admin/"+path, strings.NewReader(body))
+		if !strings.HasPrefix(path, "/") {
+			path = "/admin/" + path
+		}
+		r := httptest.NewRequest(method, "https://analytics.example"+path, strings.NewReader(body))
 		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 		r.Header.Set("Sec-Fetch-Site", "same-origin")
 		if body == "foreign" {
@@ -51,17 +54,17 @@ func TestOwnerReports(t *testing.T) {
 	call("GET", "api/reports/overview", "", 401)
 	cookie = call("POST", "login", "key="+site.Owner, 303).Result().Cookies()[0]
 	for path, contentType := range map[string]string{
-		"docs": "text/html", "openapi.yaml": "application/yaml",
-		"docs/mcp": "text/html", "mcp.json": "application/json",
+		"/api-docs": "text/html", "/openapi.yaml": "application/yaml",
+		"/mcp-docs": "text/html", "/mcp.json": "application/json",
 	} {
 		w := call("GET", path, "", 200)
 		if !strings.HasPrefix(w.Header().Get("Content-Type"), contentType) || w.Header().Get("Cache-Control") != "no-store" {
 			t.Errorf("unexpected headers for %s: %v", path, w.Header())
 		}
-		if path == "docs/mcp" && !strings.Contains(w.Body.String(), `data-mode="off"`) {
+		if path == "/mcp-docs" && !strings.Contains(w.Body.String(), `data-mode="off"`) {
 			t.Fatal("expected disabled MCP status")
 		}
-		if path == "mcp.json" && (!json.Valid(w.Body.Bytes()) || strings.Contains(w.Body.String(), site.Owner)) {
+		if path == "/mcp.json" && (!json.Valid(w.Body.Bytes()) || strings.Contains(w.Body.String(), site.Owner)) {
 			t.Fatal("invalid MCP catalog")
 		}
 	}

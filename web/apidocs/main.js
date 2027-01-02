@@ -4,7 +4,7 @@ import './styles.css'
 
 SwaggerUI({
   dom_id: '#swagger-ui',
-  url: '/admin/openapi.yaml',
+  url: '/openapi.yaml',
   deepLinking: true,
   validatorUrl: null,
   supportedSubmitMethods: [],

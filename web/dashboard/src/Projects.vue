@@ -182,7 +182,7 @@ function dashboard() {
           <ArrowLeft :size="16" />Dashboard</button
         ><span v-else>Extworks Analytics</span>
         <div class="row">
-          <a class="link" href="/admin/docs" target="_blank" rel="noopener">API docs</a>
+          <a class="link" href="/api-docs" target="_blank" rel="noopener">API docs</a>
           <button v-if="agentsEnabled" class="link" @click="router.push('/agents')">Agent access</button
           ><LogoutForm />
         </div>

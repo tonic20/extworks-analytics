@@ -13,9 +13,9 @@ Full analytics access means every retained analytics dataset in an authorized pr
 
 ## Browse the tool catalog
 
-Sign in and select **MCP docs** under **API docs** in the dashboard sidebar. The owner-only reference at `/admin/docs/mcp` supports search by tool and scope. Expand **Connect a client** for Codex and Claude Code setup instructions when MCP is enabled. The catalog remains available when agent access is off.
+Select **MCP docs** on the home page or in the dashboard sidebar. The public reference at `/mcp-docs` supports search by tool and scope. Expand **Connect a client** for Codex and Claude Code examples. Signed-in owners see setup instructions for their server when MCP is enabled. The catalog remains available when agent access is off.
 
-**Download JSON** saves `/admin/mcp.json`. This is an Extworks export with server metadata and the full `tools/list` definitions, enriched with scope requirements and synthetic examples. Each example contains the call arguments and an excerpt of the result's `data` field. The output schema describes the shared `structuredContent` envelope. Individual agents discover only the tools their grant allows.
+**Download JSON** saves `/mcp.json`. This is an Extworks export with server metadata and the full `tools/list` definitions, enriched with scope requirements and synthetic examples. Each example contains the call arguments and an excerpt of the result's `data` field. The output schema describes the shared `structuredContent` envelope. Individual agents discover only the tools their grant allows.
 
 The [catalog generator](../internal/mcpserver/catalog.go) uses the Go SDK to discover the registered tools in memory on first use. It requires no agent credentials, reads no project data and executes no tools. The process caches the result. When adding a tool, include an example in the generator. Tests check the example arguments against the generated schemas and compare the published definitions with full-access discovery.
 

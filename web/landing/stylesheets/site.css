@@ -172,9 +172,30 @@ footer {
   .brand {
     font-size: 18px;
   }
+  nav .links {
+    font-size: 15px;
+    gap: 12px;
+  }
   .action {
     font-size: 15px;
     padding: 10px 15px;
+  }
+}
+@media (max-width: 580px) {
+  nav .links {
+    width: 100%;
+  }
+  nav .action {
+    margin-left: auto;
+  }
+}
+@media (max-width: 360px) {
+  nav .links,
+  nav .action {
+    font-size: 14px;
+  }
+  nav .action {
+    padding: 10px 8px;
   }
 }
 

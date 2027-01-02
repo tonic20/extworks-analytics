@@ -294,3 +294,8 @@ pre {
     flex: 1;
   }
 }
+@media (max-width: 360px) {
+  .brand span {
+    display: none;
+  }
+}
